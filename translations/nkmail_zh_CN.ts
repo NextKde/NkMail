@@ -274,6 +274,110 @@
             <source>Open inbox</source>
             <translation>打开收件箱</translation>
         </message>
+        <message>
+            <source>Sign in with Google so no password is stored. Google then lets this account read and send mail without an app password.</source>
+            <translation>使用 Google 账号登录，便无需保存密码。此后 Google 会允许此账号收发邮件，不必再使用应用专用密码。</translation>
+        </message>
+        <message>
+            <source>Sign-in method</source>
+            <translation>登录方式</translation>
+        </message>
+        <message>
+            <source>Opens Google in your browser. No password is stored.</source>
+            <translation>在浏览器中打开 Google，不保存任何密码。</translation>
+        </message>
+        <message>
+            <source>An app password is the quickest way to connect a Google account.</source>
+            <translation>应用专用密码是连接 Google 账号最快的方式。</translation>
+        </message>
+        <message>
+            <source>App password</source>
+            <translation>应用专用密码</translation>
+        </message>
+        <message>
+            <source>Google sign-in</source>
+            <translation>Google 账号登录</translation>
+        </message>
+        <message>
+            <source>Your Google client ID</source>
+            <translation>你的 Google 客户端 ID</translation>
+        </message>
+        <message>
+            <source>① Create a Cloud project</source>
+            <translation>① 创建 Cloud 项目</translation>
+        </message>
+        <message>
+            <source>Any name. A personal project is enough; nothing is shared with other NkMail users.</source>
+            <translation>任意名称。个人项目即可，不会与其他 NkMail 用户共享任何内容。</translation>
+        </message>
+        <message>
+            <source>Open</source>
+            <translation>打开</translation>
+        </message>
+        <message>
+            <source>② Enable the Gmail API</source>
+            <translation>② 启用 Gmail API</translation>
+        </message>
+        <message>
+            <source>Needed only to make the client ID usable for mail.</source>
+            <translation>仅用于让该客户端 ID 能访问邮件。</translation>
+        </message>
+        <message>
+            <source>③ Create an OAuth client</source>
+            <translation>③ 创建 OAuth 客户端</translation>
+        </message>
+        <message>
+            <source>Application type must be Desktop app. Web application cannot be used.</source>
+            <translation>应用类型必须选择「桌面应用」，「Web 应用」不可用。</translation>
+        </message>
+        <message>
+            <source>④ Paste the client ID</source>
+            <translation>④ 粘贴客户端 ID</translation>
+        </message>
+        <message>
+            <source>Recognised. Sign in to check it against your account.</source>
+            <translation>已识别。登录以验证它对你的账号是否可用。</translation>
+        </message>
+        <message>
+            <source>Paste the client ID, the credentials snippet or the downloaded JSON file. A client secret is not needed.</source>
+            <translation>粘贴客户端 ID、凭据片段或下载的 JSON 文件均可。不需要客户端密钥。</translation>
+        </message>
+        <message>
+            <source>Client ID</source>
+            <translation>客户端 ID</translation>
+        </message>
+        <message>
+            <source>Google client ID</source>
+            <translation>Google 客户端 ID</translation>
+        </message>
+        <message>
+            <source>…apps.googleusercontent.com</source>
+            <translation>…apps.googleusercontent.com</translation>
+        </message>
+        <message>
+            <source>Google rejected this client ID. Check the application type is Desktop app and that the ID was copied completely.</source>
+            <translation>Google 拒绝了这个客户端 ID。请确认应用类型为「桌面应用」，且 ID 完整复制。</translation>
+        </message>
+        <message>
+            <source>Authorise Gmail access in your browser.</source>
+            <translation>在浏览器中授权 Gmail 访问。</translation>
+        </message>
+        <message>
+            <source>Paste a client ID above first.</source>
+            <translation>请先在上方粘贴客户端 ID。</translation>
+        </message>
+        <message>
+            <source>Sign in with Google</source>
+            <translation>使用 Google 账号登录</translation>
+        </message>
+        <message>
+            <source>Waiting for Google in your browser…</source>
+            <translation>正在浏览器中等待 Google…</translation>
+        </message>
+        <message>
+            <source>Cancel sign-in</source>
+            <translation>取消登录</translation>
+        </message>
     </context>
     <context>
         <name>MailComposer</name>
@@ -1801,11 +1905,6 @@ Alex
             <translation>选择邮箱提供商</translation>
         </message>
         <message>
-            <location filename="../qml/ProviderPicker.qml" line="15" />
-            <source>Enable two-step verification in your Google account and generate an app password. Use that app password here, not your Google account password.</source>
-            <translation>请在 Google 账号中开启两步验证并生成应用专用密码，在此填写该专用密码，而非 Google 账号的登录密码。</translation>
-        </message>
-        <message>
             <source>Enable IMAP or POP and SMTP in your webmail settings and use the client authorization code when required.</source>
             <translation>在网页版邮箱设置中开启 IMAP 或 POP 及 SMTP，并按要求使用客户端授权码。</translation>
         </message>
@@ -1816,6 +1915,10 @@ Alex
         <message>
             <source>Connect with IMAP and SMTP using an Apple app-specific password. Apple Account sign-in is not available.</source>
             <translation>通过 IMAP 和 SMTP 连接，需使用 Apple 应用专用密码。不支持 Apple 账户网页登录。</translation>
+        </message>
+        <message>
+            <source>Use an app password, or sign in with Google so no password is stored.</source>
+            <translation>可使用应用专用密码，或使用 Google 账号登录（不保存密码）。</translation>
         </message>
     </context>
     <context>
@@ -1855,6 +1958,10 @@ Alex
             <location filename="../src/services/AccountSetup.h" line="31" />
             <source>Connection failed. Check the server settings, application password and trusted certificate.</source>
             <translation>连接失败。请检查服务器设置、应用专用密码和受信任证书。</translation>
+        </message>
+        <message>
+            <source>That Google client ID is not valid. Copy it from the Google Cloud Console; it ends with .apps.googleusercontent.com</source>
+            <translation>该 Google 客户端 ID 无效。请从 Google Cloud Console 复制，它应以 .apps.googleusercontent.com 结尾</translation>
         </message>
     </context>
     <context>

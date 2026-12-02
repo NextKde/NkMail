@@ -274,6 +274,110 @@
             <source>Open inbox</source>
             <translation>Open inbox</translation>
         </message>
+        <message>
+            <source>Sign in with Google so no password is stored. Google then lets this account read and send mail without an app password.</source>
+            <translation>Sign in with Google so no password is stored. Google then lets this account read and send mail without an app password.</translation>
+        </message>
+        <message>
+            <source>Sign-in method</source>
+            <translation>Sign-in method</translation>
+        </message>
+        <message>
+            <source>Opens Google in your browser. No password is stored.</source>
+            <translation>Opens Google in your browser. No password is stored.</translation>
+        </message>
+        <message>
+            <source>An app password is the quickest way to connect a Google account.</source>
+            <translation>An app password is the quickest way to connect a Google account.</translation>
+        </message>
+        <message>
+            <source>App password</source>
+            <translation>App password</translation>
+        </message>
+        <message>
+            <source>Google sign-in</source>
+            <translation>Google sign-in</translation>
+        </message>
+        <message>
+            <source>Your Google client ID</source>
+            <translation>Your Google client ID</translation>
+        </message>
+        <message>
+            <source>① Create a Cloud project</source>
+            <translation>① Create a Cloud project</translation>
+        </message>
+        <message>
+            <source>Any name. A personal project is enough; nothing is shared with other NkMail users.</source>
+            <translation>Any name. A personal project is enough; nothing is shared with other NkMail users.</translation>
+        </message>
+        <message>
+            <source>Open</source>
+            <translation>Open</translation>
+        </message>
+        <message>
+            <source>② Enable the Gmail API</source>
+            <translation>② Enable the Gmail API</translation>
+        </message>
+        <message>
+            <source>Needed only to make the client ID usable for mail.</source>
+            <translation>Needed only to make the client ID usable for mail.</translation>
+        </message>
+        <message>
+            <source>③ Create an OAuth client</source>
+            <translation>③ Create an OAuth client</translation>
+        </message>
+        <message>
+            <source>Application type must be Desktop app. Web application cannot be used.</source>
+            <translation>Application type must be Desktop app. Web application cannot be used.</translation>
+        </message>
+        <message>
+            <source>④ Paste the client ID</source>
+            <translation>④ Paste the client ID</translation>
+        </message>
+        <message>
+            <source>Recognised. Sign in to check it against your account.</source>
+            <translation>Recognised. Sign in to check it against your account.</translation>
+        </message>
+        <message>
+            <source>Paste the client ID, the credentials snippet or the downloaded JSON file. A client secret is not needed.</source>
+            <translation>Paste the client ID, the credentials snippet or the downloaded JSON file. A client secret is not needed.</translation>
+        </message>
+        <message>
+            <source>Client ID</source>
+            <translation>Client ID</translation>
+        </message>
+        <message>
+            <source>Google client ID</source>
+            <translation>Google client ID</translation>
+        </message>
+        <message>
+            <source>…apps.googleusercontent.com</source>
+            <translation>…apps.googleusercontent.com</translation>
+        </message>
+        <message>
+            <source>Google rejected this client ID. Check the application type is Desktop app and that the ID was copied completely.</source>
+            <translation>Google rejected this client ID. Check the application type is Desktop app and that the ID was copied completely.</translation>
+        </message>
+        <message>
+            <source>Authorise Gmail access in your browser.</source>
+            <translation>Authorise Gmail access in your browser.</translation>
+        </message>
+        <message>
+            <source>Paste a client ID above first.</source>
+            <translation>Paste a client ID above first.</translation>
+        </message>
+        <message>
+            <source>Sign in with Google</source>
+            <translation>Sign in with Google</translation>
+        </message>
+        <message>
+            <source>Waiting for Google in your browser…</source>
+            <translation>Waiting for Google in your browser…</translation>
+        </message>
+        <message>
+            <source>Cancel sign-in</source>
+            <translation>Cancel sign-in</translation>
+        </message>
     </context>
     <context>
         <name>MailComposer</name>
@@ -1801,11 +1905,6 @@ Synthetic demo draft. Sending is disabled.</translation>
             <translation>Choose your provider</translation>
         </message>
         <message>
-            <location filename="../qml/ProviderPicker.qml" line="15" />
-            <source>Enable two-step verification in your Google account and generate an app password. Use that app password here, not your Google account password.</source>
-            <translation>Enable two-step verification in your Google account and generate an app password. Use that app password here, not your Google account password.</translation>
-        </message>
-        <message>
             <source>Enable IMAP or POP and SMTP in your webmail settings and use the client authorization code when required.</source>
             <translation>Enable IMAP or POP and SMTP in your webmail settings and use the client authorization code when required.</translation>
         </message>
@@ -1816,6 +1915,10 @@ Synthetic demo draft. Sending is disabled.</translation>
         <message>
             <source>Connect with IMAP and SMTP using an Apple app-specific password. Apple Account sign-in is not available.</source>
             <translation>Connect with IMAP and SMTP using an Apple app-specific password. Apple Account sign-in is not available.</translation>
+        </message>
+        <message>
+            <source>Use an app password, or sign in with Google so no password is stored.</source>
+            <translation>Use an app password, or sign in with Google so no password is stored.</translation>
         </message>
     </context>
     <context>
@@ -1855,6 +1958,10 @@ Synthetic demo draft. Sending is disabled.</translation>
             <location filename="../src/services/AccountSetup.h" line="31" />
             <source>Connection failed. Check the server settings, application password and trusted certificate.</source>
             <translation>Connection failed. Check the server settings, application password and trusted certificate.</translation>
+        </message>
+        <message>
+            <source>That Google client ID is not valid. Copy it from the Google Cloud Console; it ends with .apps.googleusercontent.com</source>
+            <translation>That Google client ID is not valid. Copy it from the Google Cloud Console; it ends with .apps.googleusercontent.com</translation>
         </message>
     </context>
     <context>

@@ -11,6 +11,7 @@ class AccountSetup final : public QObject {
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(QString stage READ stage NOTIFY changed)
     Q_PROPERTY(bool googleConfigured READ googleConfigured CONSTANT)
+    Q_PROPERTY(bool googleConfigurationRejected READ googleConfigurationRejected NOTIFY changed)
     Q_PROPERTY(bool googleAuthorized READ googleAuthorized NOTIFY changed)
     Q_PROPERTY(QVariantMap googleAccount READ googleAccount NOTIFY changed)
 public:
@@ -35,6 +36,7 @@ public:
     bool busy() const { return m_busy; }
     QString stage() const { return m_stage; }
     bool googleConfigured() const { return m_google->configured(); }
+    bool googleConfigurationRejected() const { return m_google->configurationRejected(); }
     bool googleAuthorized() const { return m_googleAuthorized; }
     QVariantMap googleAccount() const { return accountMap(m_googleAccount); }
     Account authorizedGoogleAccount() const { return m_googleAuthorized && !m_busy ? m_googleAccount : Account{}; }
@@ -46,7 +48,26 @@ public:
     Q_INVOKABLE void beginGoogleSignIn(const QString &hint = {}) {
         if (m_busy || !m_enabled) return;
         GoogleTokens::forget(m_googleAccount.password); m_googleAccount = {}; m_googleAuthorized = false;
-        m_busy = true; m_stage = "google"; emit changed(); m_google->start(hint);
+        m_busy = true; m_stage = "google"; emit changed(); m_google->start(hint, {});
+    }
+    // Bring-your-own-client sign-in: the account dialog supplies a Desktop OAuth
+    // client ID the user created in their own Cloud project. The ID travels with
+    // the resulting refresh credential, so accounts authorised through different
+    // projects coexist without touching this build's bundled registration.
+    Q_INVOKABLE void beginGoogleSignInWithClientId(const QString &clientId, const QString &hint = {}) {
+        if (m_busy || !m_enabled) return;
+        const auto client = GoogleClient::fromClientId(clientId);
+        if (!client.valid()) { m_busy = false; m_stage = "failed"; emit changed();
+            emit finished(false, tr("That Google client ID is not valid. Copy it from the Google Cloud Console; it ends with .apps.googleusercontent.com"));
+            return; }
+        GoogleTokens::forget(m_googleAccount.password); m_googleAccount = {}; m_googleAuthorized = false;
+        m_busy = true; m_stage = "google"; emit changed(); m_google->start(hint, client);
+    }
+    // Turns copied text (bare ID, Credentials snippet or the downloaded
+    // client_secret JSON) into a client ID, or an empty string. Pure parsing; QML
+    // uses it to validate the field before any browser is opened.
+    Q_INVOKABLE QString googleClientIdFromPaste(const QString &text) const {
+        return GoogleClient::clientIdFromPaste(text);
     }
     Q_INVOKABLE void cancelGoogleSignIn() {
         m_google->cancel(); ++m_generation;

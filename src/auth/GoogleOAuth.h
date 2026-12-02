@@ -19,6 +19,12 @@ struct GoogleClient {
     int callbackTimeoutMs = 300000;
     bool fixture = false; // C++ loopback fixtures only; never loaded from user JSON.
     bool valid() const;
+    // A user-supplied Desktop OAuth client ID (bring-your-own-client). No secret is
+    // ever requested or stored: PKCE public clients do not need one.
+    static GoogleClient fromClientId(const QString &id);
+    // Extracts the client ID from an id, a full client_secret_*.json document or a
+    // bare "client_id": "..." snippet. Returns the candidate unvalidated.
+    static QString clientIdFromPaste(const QString &text);
     static GoogleClient shared();
 };
 class GoogleOAuthError final : public std::runtime_error {
@@ -45,8 +51,15 @@ public:
     explicit GoogleOAuthFlow(QObject *parent = nullptr);
     ~GoogleOAuthFlow() override;
     bool configured() const { return m_client.valid(); }
+    // Present when Google rejected the pasted configuration rather than the user:
+    // wrong application type, or a client ID that Google does not recognise.
+    bool configurationRejected() const { return m_configurationRejected; }
     bool busy() const { return m_busy; }
     void start(const QString &loginHint);
+    // Non-empty client overrides this build's bundled registration: the bring-your-own
+    // client path. An empty client keeps using the project registration, so the two
+    // argument form can only replace a registration, never remove one.
+    void start(const QString &loginHint, const GoogleClient &client);
     void cancel();
 #ifdef NKMAIL_OAUTH_TESTING
     GoogleOAuthFlow(GoogleClient client, std::function<bool(QUrl)> opener, QObject *parent = nullptr);
@@ -65,6 +78,7 @@ private:
     QByteArray m_state, m_verifier, m_nonce;
     QString m_redirect;
     bool m_busy = false;
+    bool m_configurationRejected = false;
     quint64 m_generation = 0;
     std::shared_ptr<std::atomic_bool> m_cancelled;
     TaskRunner m_tasks;

@@ -218,6 +218,25 @@ bool GoogleClient::valid() const {
     return id.endsWith(".apps.googleusercontent.com") && safeToken(id, 256)
         && (secret.isEmpty() || safeToken(secret, 512));
 }
+GoogleClient GoogleClient::fromClientId(const QString &id) {
+    GoogleClient client;
+    // Trimmed only; validity and its strict character set are checked by valid().
+    client.id = id.trimmed();
+    return client;
+}
+QString GoogleClient::clientIdFromPaste(const QString &text) {
+    // Accepts what Cloud Console actually hands out: the bare ID, the copied
+    // "client_id": "..." snippet from Credentials, or the downloaded
+    // client_secret_*.json (which wraps the ID in an "installed" object).
+    // Only the client ID is taken; a client secret, if present, is ignored.
+    if (text.size() > 16384) return {};
+    static const QRegularExpression pattern(
+        QStringLiteral("([0-9A-Za-z_-]+\\.apps\\.googleusercontent\\.com)"));
+    const auto match = pattern.match(text);
+    if (!match.hasMatch()) return {};
+    const auto candidate = match.captured(1);
+    return safeToken(candidate, 256) ? candidate : QString();
+}
 GoogleClient GoogleClient::shared() {
 #ifdef NKMAIL_OAUTH_TESTING
     { QMutexLocker guard(&registryMutex); if (fixtureClient.fixture) return fixtureClient; }
@@ -339,8 +358,14 @@ void GoogleOAuthFlow::cancel() {
         if (socket->state() == QAbstractSocket::ConnectedState) socket->abort();
 }
 void GoogleOAuthFlow::finishFailure(const char *message) { cancel(); emit failed(translated(message)); }
-void GoogleOAuthFlow::start(const QString &loginHint) {
+void GoogleOAuthFlow::start(const QString &loginHint) { start(loginHint, {}); }
+void GoogleOAuthFlow::start(const QString &loginHint, const GoogleClient &client) {
     if (m_busy) return;
+    // A caller-supplied client replaces this build's bundled registration. An empty
+    // one leaves m_client alone, which still holds either the bundled registration or
+    // an injected test client; start() can add a registration but never take one away.
+    if (!client.id.isEmpty()) m_client = client;
+    m_configurationRejected = false;
     if (!m_client.valid()) { emit failed(translated(NotConfigured)); return; }
     if (!m_listener.listen(QHostAddress::LocalHost, 0)) { emit failed(translated(CallbackError)); return; }
     m_busy = true; ++m_generation;
@@ -411,6 +436,7 @@ void GoogleOAuthFlow::exchange(const QString &code) {
     m_verifier.clear(); m_nonce.clear(); QPointer<GoogleOAuthFlow> self(this);
     m_tasks.run([self, client, verifier, redirect, nonce, code, generation, cancelled] {
         QString email, opaque, message;
+        bool rejected = false;
         try {
             QUrlQuery form;
             form.addQueryItem("client_id", client.id);
@@ -425,11 +451,17 @@ void GoogleOAuthFlow::exchange(const QString &code) {
             opaque = GoogleTokens::credential(email, refresh, client.id);
             if (cancelled->load()) throw GoogleOAuthError(Cancelled);
             GoogleTokens::prime(opaque, access, expiresAt);
-        } catch (const GoogleOAuthError &error) { message = translated(error.what()); }
+        } catch (const GoogleOAuthError &error) {
+            if (error.what() == InvalidClient) rejected = true;
+            message = translated(error.what());
+        }
           catch (...) { message = translated(NetworkError); }
-        if (self) QMetaObject::invokeMethod(self, [self, generation, email, opaque, message] {
+        if (self) QMetaObject::invokeMethod(self, [self, generation, email, opaque, message, rejected] {
             if (!self || self->m_generation != generation || !self->m_busy) { if (!opaque.isEmpty()) GoogleTokens::forget(opaque); return; }
             self->cancel();
+            // Survives cancel() so the account dialog can tell "your client ID is
+            // wrong" apart from "the sign-in attempt failed".
+            self->m_configurationRejected = rejected;
             if (!message.isEmpty()) emit self->failed(message);
             else emit self->granted(email, opaque);
         }, Qt::QueuedConnection);
