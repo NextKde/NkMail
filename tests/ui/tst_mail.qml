@@ -915,6 +915,61 @@ TestCase {
         compare(findChild(app, "readerScroll").mapToItem(scene, 0, 0).y, 47)
     }
 
+    function test_sidebar_material_is_separate_from_mail_and_toolbar() {
+        const plane = findChild(app, "sidebarPlane")
+        const body = findChild(app, "contentPlane")
+        const toolbarSource = findChild(app, "chromeBackdrop")
+        compare(plane.width, 189)
+        compare(plane.backdrop, null)
+        verify(!plane.sampling)
+        compare(plane.opacity, 1)
+        compare(toolbarSource.sourceItem, findChild(app, "chromePlanes"))
+
+        const previous = AppTheme.reduceTransparency
+        try {
+            for (const mode of ["light", "dark"]) {
+                AppTheme.appearanceMode = mode
+                compare(plane.tintStrength, mode === "light" ? 0.90 : 0.92)
+                compare(body.color.a, 1)
+                if (!plane.nativeBlurActive)
+                    compare(plane.color, AppTheme.opaque(app.sidebarColor))
+                AppTheme.reduceTransparency = true
+                verify(!plane.nativeBlurActive)
+                verify(!plane.sampling)
+                compare(plane.color.a, 1)
+                AppTheme.reduceTransparency = false
+            }
+            findChild(app, "sidebarDivider").resizeTo(237)
+            compare(plane.width, 237)
+            compare(body.x, plane.width)
+            app.toggleSidebar()
+            verify(!plane.visible)
+            verify(!plane.nativeBlurActive)
+            compare(plane.width, 0)
+            compare(body.x, 0)
+            app.toggleSidebar()
+            verify(plane.visible)
+            compare(plane.width, 237)
+            compare(body.x, plane.width)
+
+            for (const state of [Window.Minimized, Window.Hidden, Window.FullScreen]) {
+                if (state === Window.Minimized) app.showMinimized()
+                else if (state === Window.Hidden) app.hide()
+                else app.showFullScreen()
+                tryCompare(app, "visibility", state)
+                tryCompare(plane, "nativeBlurActive", false)
+                compare(plane.color.a, 1)
+                verify(!plane.sampling)
+                app.showNormal()
+                tryCompare(app, "visibility", Window.Windowed)
+                compare(body.x, plane.width)
+            }
+        } finally {
+            AppTheme.reduceTransparency = previous
+            AppTheme.appearanceMode = "light"
+        }
+    }
+
     function test_shell_geometry_at_width_boundaries() {
         const scene = findChild(app, "mailScene")
         const content = findChild(app, "contentScene")

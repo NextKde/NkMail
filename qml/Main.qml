@@ -229,15 +229,19 @@ ApplicationWindow {
             anchors.fill: parent
             z: 0
 
-            Rectangle {
+            LiquidSidebarSurface {
                 id: sidebarPlane
                 objectName: "sidebarPlane"
                 anchors.left: parent.left
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
                 width: window.sidebarVisible ? window.sidebarWidth : 0
-                color: window.sidebarColor
-                opacity: window.liquidControls ? 0.95 : 1
+                visible: window.sidebarVisible
+                enabled: window.liquidControls
+                surfaceColor: window.sidebarColor
+                // Mail ends at the divider. Only the toolbar samples chromePlanes.
+                backdrop: null
+                nativeBlur: KosSidebarBlur {}
             }
 
             Rectangle {

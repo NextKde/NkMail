@@ -14,6 +14,7 @@ if(NOT EXISTS "${NKMAIL_UI_SOURCE_DIR}/shared/qml/CMakeLists.txt")
         "or set NKMAIL_UI_SOURCE_DIR to a valid nextkdeAppDemo checkout for local development.")
 endif()
 add_subdirectory("${NKMAIL_UI_SOURCE_DIR}/shared/qml" kos-ui)
+include("${NKMAIL_UI_SOURCE_DIR}/shared/platform/sidebar/KosSidebarBlur.cmake")
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build dependencies statically")
 set(MAILIO_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(MAILIO_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -69,6 +70,7 @@ set_source_files_properties(qml/MailLabels.qml qml/MailStyle.qml PROPERTIES QT_Q
 qt_add_qml_module(nkmail
     URI NextKde.Mail VERSION 1.0 RESOURCE_PREFIX /qt/qml
     QML_FILES qml/MailSettingsInput.qml qml/MailWheelHandler.qml qml/MailActivityIndicator.qml qml/MailToolbarGroup.qml qml/MailToolbar.qml qml/MailLabels.qml qml/MailSelection.qml qml/MailSidebar.qml qml/MessagePane.qml qml/MessageReader.qml qml/MailMessageHeader.qml qml/MailHtmlBody.qml qml/Main.qml qml/WindowChrome.qml qml/MailWindowControls.qml qml/MailAction.qml qml/MailStyle.qml qml/MailComposer.qml qml/AccountDialog.qml qml/ProviderProfiles.js qml/ProviderPicker.qml qml/MailboxNavigation.js qml/ReaderLayout.js)
+kos_add_sidebar_blur(nkmail)
 target_link_libraries(nkmail PRIVATE nkmail_core Kos::Ui Kos::UiPlugin
     Qt6::Quick Qt6::QuickControls2 Qt6::QuickDialogs2 Qt6::Concurrent Qt6::Network Qt6::DBus Qt6::Widgets Qt6::WebEngineQuick)
 target_compile_definitions(nkmail PRIVATE NKMAIL_VERSION="${PROJECT_VERSION}")
@@ -110,6 +112,7 @@ if(NKMAIL_BUILD_TESTS)
     qt_add_qml_module(nkmail_ui_tests
         URI NextKde.Mail.TestViews VERSION 1.0 RESOURCE_PREFIX /qt/qml
         QML_FILES qml/MailSettingsInput.qml qml/MailWheelHandler.qml qml/MailActivityIndicator.qml qml/MailToolbarGroup.qml qml/MailToolbar.qml qml/MailLabels.qml qml/MailSelection.qml qml/MailSidebar.qml qml/MessagePane.qml qml/MessageReader.qml qml/MailMessageHeader.qml qml/MailHtmlBody.qml qml/Main.qml qml/WindowChrome.qml qml/MailWindowControls.qml qml/MailAction.qml qml/MailStyle.qml qml/MailComposer.qml qml/AccountDialog.qml qml/ProviderProfiles.js qml/ProviderPicker.qml qml/MailboxNavigation.js qml/ReaderLayout.js)
+    kos_add_sidebar_blur(nkmail_ui_tests)
     qt_add_resources(nkmail_ui_tests nkmail_test_provider_logos PREFIX "/" FILES ${NKMAIL_PROVIDER_LOGOS})
     qt_add_resources(nkmail_ui_tests nkmail_test_window_controls PREFIX "/nkmail/platform"
         BASE qml FILES qml/NativeWindowControls.qml)
