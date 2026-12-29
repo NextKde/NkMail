@@ -3,6 +3,18 @@
     <context>
         <name>AccountDialog</name>
         <message>
+            <source>Hide password</source>
+            <translation>Hide password</translation>
+        </message>
+        <message>
+            <source>Show password</source>
+            <translation>Show password</translation>
+        </message>
+        <message>
+            <source>Implicit TLS</source>
+            <translation>Implicit TLS</translation>
+        </message>
+        <message>
             <source>Enter you@example.com</source>
             <translation>Enter you@example.com</translation>
         </message>
@@ -642,6 +654,74 @@
     </context>
     <context>
         <name>MailErrors</name>
+        <message>
+            <source>Connection timed out. Check the server, port and TLS mode.</source>
+            <translation>Connection timed out. Check the server, port and TLS mode.</translation>
+        </message>
+        <message>
+            <source>The server refused STARTTLS. Check the port and TLS mode.</source>
+            <translation>The server refused STARTTLS. Check the port and TLS mode.</translation>
+        </message>
+        <message>
+            <source>Certificate verification failed. Check the server name, certificate validity and trusted CA.</source>
+            <translation>Certificate verification failed. Check the server name, certificate validity and trusted CA.</translation>
+        </message>
+        <message>
+            <source>TLS handshake failed. Check the port, TLS mode and CA certificate file.</source>
+            <translation>TLS handshake failed. Check the port, TLS mode and CA certificate file.</translation>
+        </message>
+        <message>
+            <source>Sign-in was rejected. Check the username and app password.</source>
+            <translation>Sign-in was rejected. Check the username and app password.</translation>
+        </message>
+        <message>
+            <source>Cannot reach the server. Check the host name, port and network.</source>
+            <translation>Cannot reach the server. Check the host name, port and network.</translation>
+        </message>
+        <message>
+            <source>The connection was interrupted. Check the network and TLS mode.</source>
+            <translation>The connection was interrupted. Check the network and TLS mode.</translation>
+        </message>
+        <message>
+            <source>The server refused to open the mailbox. Check folder access.</source>
+            <translation>The server refused to open the mailbox. Check folder access.</translation>
+        </message>
+        <message>
+            <source>The server rejected the request or returned an invalid mail response.</source>
+            <translation>The server rejected the request or returned an invalid mail response.</translation>
+        </message>
+        <message>
+            <source>Checking outgoing mail</source>
+            <translation>Checking outgoing mail</translation>
+        </message>
+        <message>
+            <source>Reading message headers</source>
+            <translation>Reading message headers</translation>
+        </message>
+        <message>
+            <source>Listing folders</source>
+            <translation>Listing folders</translation>
+        </message>
+        <message>
+            <source>Check the SMTP settings and app password.</source>
+            <translation>Check the SMTP settings and app password.</translation>
+        </message>
+        <message>
+            <source>%1 (%2 %3:%4, %5, %6). %7</source>
+            <translation>%1 (%2 %3:%4, %5, %6). %7</translation>
+        </message>
+        <message>
+            <source>implicit TLS</source>
+            <translation>implicit TLS</translation>
+        </message>
+        <message>
+            <source>system CA</source>
+            <translation>system CA</translation>
+        </message>
+        <message>
+            <source>custom CA</source>
+            <translation>custom CA</translation>
+        </message>
         <message>
             <location filename="../src/mail/backend.cpp" line="45" />
             <source>Mail operations must run on a worker thread.</source>

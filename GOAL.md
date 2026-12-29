@@ -786,3 +786,12 @@ Old unchecked lists and provider statements above are historical evidence, not a
 - Align contributor instructions, README, testing guide and CI terminology. Strengthen the existing commit-existence check with upstream-main ancestry verification; keep staged-lock/gitlink consistency, clean submodule, canonical URL, optional tag resolution and network-failure checks.
 - Add guard regressions for main head/ancestors, existing commits outside main, malformed ancestry responses and API failure. VM guard regressions passed 36/36 and the live upstream-main check passed for the existing e2592b2742c58c1bd797a8bcfa2a3ae7da4affd8 pin. PR integration and CI remain pending.
 - Current local icon SHAs 998c145 and 2ba0039 were not retrievable from upstream GitHub during this review. This is separate from Release policy: icon work must first be integrated into canonical upstream main. Preserve the concurrently edited original NkMail tree; do not substitute an unrelated main SHA or publish a release.
+
+## Account settings and encrypted mail diagnostics · 2026-12-29
+
+- Added a keyboard-accessible password reveal control. It only reveals the current entry. Changing steps or sign-in methods clears it, and submission restores masking immediately.
+- Incoming and SMTP servers now share a compact host and port row with the TLS mode visible. Changing STARTTLS only migrates the previous default port. Custom ports remain editable with advanced settings closed.
+- Folder discovery, header reads and SMTP verification now report the endpoint, TLS mode, trust source and a localised cause. Raw protocol replies and CA paths stay private. TLS and hostname verification remain mandatory.
+- VM testing used an isolated build with the pinned UI, temporary user-space development packages and synthetic loopback services. All 128 protocol scenarios and 36 dependency guard tests passed. The first parallel run hit a Qt WebEngine crash in the reader integration test. It passed separately and during the subsequent suite. Reviewed synthetic light, narrow dark and error captures.
+- No real account was accessed. The cause of the original server failure remains unconfirmed without a diagnostic from that environment.
+- Final VM build passed all 11 CTest targets, including UI, reader, controller, translations and loopback protocol tests.

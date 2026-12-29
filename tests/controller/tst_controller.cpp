@@ -318,9 +318,11 @@ private slots:
         synthetic::folders = [&](const Account &a) { if (folderFailure && fail) throw std::runtime_error("synthetic folders failed"); return folders(a); };
         synthetic::page = [&](const Account &a, const QString &f, int o, int n) { if (!folderFailure && fail) throw std::runtime_error("synthetic page failed"); return page(a,f,o,n); };
         auto configuration = accountMap(account()); configuration["id"] = "";
+        configuration["name"] = configuration["address"];
         QVERIFY(controller.configureAccount(configuration, "synthetic-secret", false));
         QTRY_COMPARE(controller.initialReceipt().value("state").toString(), QString("failed"));
         QVERIFY(!controller.initialReceipt().value("error").toString().isEmpty()); QCOMPARE(controller.accounts().size(), 1);
+        QVERIFY(!controller.initialReceipt().value("error").toString().contains(configuration.value("address").toString()));
         const auto id = controller.initialReceipt().value("accountId").toString();
         fail = false; controller.retryInitialReceipt(id); controller.retryInitialReceipt(id);
         QTRY_COMPARE(controller.initialReceipt().value("state").toString(), QString("ready"));
@@ -921,8 +923,12 @@ private slots:
         class Probe final : public MailTransport {
         public:
             std::atomic_int imap{0}, smtp{0};
-            bool fail = false;
-            QList<Folder> folders(const Account &) override { ++imap; return {}; }
+            bool fail = false, failIncoming = false;
+            QList<Folder> folders(const Account &) override {
+                ++imap;
+                if (failIncoming) throw BackendError("Listing folders (IMAP mail.example.invalid:1143, STARTTLS, custom CA). Certificate verification failed.");
+                return {};
+            }
             void verifySmtp(const Account &) override { ++smtp; if (fail) throw std::runtime_error("private-server-error"); }
         };
         auto transport = std::make_shared<Probe>();
@@ -941,6 +947,16 @@ private slots:
         QVERIFY(!finished.at(1).at(0).toBool());
         QVERIFY(!finished.at(1).at(1).toString().contains("private-server-error"));
         QCOMPARE(setup.stage(), QString("failed"));
+        transport->failIncoming = true;
+        setup.verify({}, "synthetic-password");
+        QTRY_COMPARE(finished.count(), 3);
+        QVERIFY(!finished.at(2).at(0).toBool());
+        const auto error = finished.at(2).at(1).toString();
+        QVERIFY(error.contains("mail.example.invalid:1143"));
+        QVERIFY(error.contains("STARTTLS") && error.contains("custom CA"));
+        QVERIFY(error.contains("Certificate verification failed"));
+        QVERIFY(!error.contains("synthetic-password"));
+        QCOMPARE(transport->smtp.load(), 2);
     }
 
     void googleAuthorizationUsesSharedSetupAndKeychainWithoutSerializingTokens() {

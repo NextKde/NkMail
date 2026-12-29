@@ -30,18 +30,30 @@ LiquidDialog {
     property bool submitting: false
     property int step: 0
     property bool advanced: false
+    property bool passwordVisible: false
+    onStepChanged: {
+        clearPassword()
+        setupError = ""
+    }
+    onCredentialModeChanged: clearPassword()
+    onSubmittingChanged: if (submitting) passwordVisible = false
+    function clearPassword() {
+        passwordVisible = false
+        passwordField.text = ""
+    }
     property string incomingProtocol: "imap"
     function chooseProtocol(protocol) {
         incomingProtocol = protocol
         imapTls.checked = false
-        imapPortField.text = protocol === "pop3" ? "995" : "993"
-        imapField.text = protocol === "pop3" ? Profiles.popHost(providerChoice.provider) : Profiles.settings(providerChoice.provider).imapHost
+        incomingServer.port = protocol === "pop3" ? "995" : "993"
+        incomingServer.host = protocol === "pop3" ? Profiles.popHost(providerChoice.provider) : Profiles.settings(providerChoice.provider).imapHost
     }
     property string savedAccountId: ""
     readonly property var receipt: mail.initialReceipt || ({})
     readonly property bool receiptMatches: receipt.accountId === savedAccountId
     readonly property string receiptState: receiptMatches ? String(receipt.state || "") : ""
     property string setupError: ""
+    onSetupErrorChanged: if (setupError) accountScroll.contentItem.contentY = 0
     readonly property var setup: mail.accountSetup || null
     // Bring-your-own-client sign-in. Google's IMAP scope is restricted, so a shared
     // client ID either caps at 100 users or obliges the distributor to pay for an
@@ -72,8 +84,8 @@ LiquidDialog {
         usernameField.text = addressField.text.trim()
         googleHint = addressField.text.trim()
         const preset = Profiles.settings(providerChoice.provider)
-        imapField.text = preset.imapHost; smtpField.text = preset.smtpHost
-        imapPortField.text = String(preset.imapPort); smtpPortField.text = String(preset.smtpPort)
+        incomingServer.host = preset.imapHost; outgoingServer.host = preset.smtpHost
+        incomingServer.port = String(preset.imapPort); outgoingServer.port = String(preset.smtpPort)
         imapTls.checked = preset.imapStartTls
         smtpTls.checked = preset.smtpStartTls
         serverSavesSent.checked = preset.serverSavesSent
@@ -104,14 +116,14 @@ LiquidDialog {
         nameField.text = field(original, "name")
         addressField.text = field(original, "address")
         usernameField.text = field(original, "username")
-        imapField.text = field(original, "imapHost")
-        smtpField.text = field(original, "smtpHost")
-        imapPortField.text = field(original, "imapPort", "993")
-        smtpPortField.text = field(original, "smtpPort", "465")
+        incomingServer.host = field(original, "imapHost")
+        outgoingServer.host = field(original, "smtpHost")
+        incomingServer.port = field(original, "imapPort", "993")
+        outgoingServer.port = field(original, "smtpPort", "465")
         imapTls.checked = !!original.imapStartTls
         smtpTls.checked = !!original.smtpStartTls
         caField.text = field(original, "caFile")
-        passwordField.text = ""
+        clearPassword()
         providerChoice.currentIndex = original.authMethod === "google_oauth" ? Profiles.ids.indexOf("google") : Profiles.indexForAddress(addressField.text)
         serverSavesSent.checked = !!original.serverSavesSent
         rememberPassword.checked = false
@@ -148,23 +160,22 @@ LiquidDialog {
     }
     function valid() {
         return addressField.text.trim().length > 0 && usernameField.text.trim().length > 0
-            && imapField.text.trim().length > 0 && smtpField.text.trim().length > 0
-            && Number(imapPortField.text) > 0 && Number(imapPortField.text) <= 65535
-            && Number(smtpPortField.text) > 0 && Number(smtpPortField.text) <= 65535
+            && incomingServer.host.trim().length > 0 && outgoingServer.host.trim().length > 0
+            && incomingServer.validPort && outgoingServer.validPort
             && passwordField.text.length > 0
     }
     function configuration() {
         return {
             id: original.id || "", name: nameField.text.trim(), address: addressField.text.trim(),
-            incomingProtocol: incomingProtocol, username: usernameField.text.trim(), imapHost: imapField.text.trim(), smtpHost: smtpField.text.trim(),
-            imapPort: Number(imapPortField.text), smtpPort: Number(smtpPortField.text),
+            incomingProtocol: incomingProtocol, username: usernameField.text.trim(), imapHost: incomingServer.host.trim(), smtpHost: outgoingServer.host.trim(),
+            imapPort: Number(incomingServer.port), smtpPort: Number(outgoingServer.port),
             imapStartTls: imapTls.checked, smtpStartTls: smtpTls.checked, serverSavesSent: serverSavesSent.checked, caFile: caField.text.trim()
         }
     }
     function save() {
         submitting = true
         const saved = mail.configureAccount(configuration(), passwordField.text, rememberPassword.checked)
-        passwordField.text = ""
+        clearPassword()
         // configureAccount returns its persistence result synchronously. A busy
         // mailbox can reject it; unrelated sync must never leave this dialog locked.
         submitting = false
@@ -174,8 +185,9 @@ LiquidDialog {
         }
         else setupError = mail.error || qsTr("Account could not be saved. Please retry.")
     }
+    onAboutToHide: passwordVisible = false
     onClosed: {
-        passwordField.text = ""; submitting = false
+        clearPassword(); submitting = false
     }
     Connections {
         target: root.setup
@@ -184,7 +196,50 @@ LiquidDialog {
             if (success) {
                 root.save()
             }
-            else { root.submitting = false; root.setupError = error; passwordField.text = "" }
+            else { root.submitting = false; root.setupError = error; root.clearPassword() }
+        }
+    }
+    component ServerRow: SettingsItem {
+        id: row
+        required property string prefix
+        required property string hostLabel
+        required property string portLabel
+        required property string placeholder
+        required property bool startTls
+        required property bool readOnly
+        property alias host: hostField.text
+        property alias port: portEditor.text
+        readonly property bool validPort: portEditor.acceptableInput && Number(port) >= 1 && Number(port) <= 65535
+        function updatePort(useStartTls, implicitPort, upgradePort) {
+            const previousDefault = useStartTls ? implicitPort : upgradePort
+            if (port === previousDefault)
+                port = useStartTls ? upgradePort : implicitPort
+        }
+        title: qsTr("Server")
+        description: startTls ? qsTr("STARTTLS") : qsTr("Implicit TLS")
+        minimumLabelWidth: 82
+        MailSettingsInput {
+            id: hostField
+            objectName: row.prefix + "Host"
+            Layout.fillWidth: true
+            Layout.preferredWidth: 238
+            Layout.minimumWidth: 0
+            readOnly: row.readOnly
+            Accessible.name: row.hostLabel
+            placeholderText: row.placeholder
+        }
+        Text {
+            text: qsTr("Port")
+            font.pixelSize: 12
+            color: AppTheme.text
+        }
+        MailSettingsInput {
+            id: portEditor
+            objectName: row.prefix + "Port"
+            Layout.preferredWidth: 68
+            readOnly: row.readOnly
+            Accessible.name: row.portLabel
+            validator: IntValidator { bottom: 1; top: 65535 }
         }
     }
     contentItem: ScrollView {
@@ -198,6 +253,16 @@ LiquidDialog {
             id: accountFields
             width: accountScroll.availableWidth
             spacing: 12
+            Text {
+                objectName: "accountSetupError"
+                visible: root.setupError.length > 0
+                text: root.setupError
+                textFormat: Text.PlainText
+                color: AppTheme.destructive
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                wrapMode: Text.Wrap
+            }
             Text {
                 visible: root.step < 2
                 text: root.mail.demo ? qsTr("Example account · synthetic data only. Account changes and sending are disabled in demo mode.")
@@ -230,10 +295,31 @@ LiquidDialog {
                 SettingsItem {
                     allowStacking: false; visible: root.step === 1; title: qsTr("Username"); MailSettingsInput { id: usernameField; Layout.fillWidth: true; Layout.preferredWidth: 260; Layout.minimumWidth: 0; enabled: !root.submitting; readOnly: root.mail.demo || root.submitting; Accessible.name: qsTr("Username") } }
                 SettingsItem {
-                    allowStacking: false;
+                    minimumLabelWidth: 156
                     visible: root.step === 1 && root.credentialMode === "password"
                     title: qsTr("Password / app password"); description: qsTr("Stored passwords are never displayed.")
-                    MailSettingsInput { id: passwordField; objectName: "accountPassword"; Layout.fillWidth: true; Layout.preferredWidth: 260; Layout.minimumWidth: 0; echoMode: TextInput.Password; enabled: !root.mail.demo && !root.submitting; Accessible.name: qsTr("Password or app password"); placeholderText: qsTr("Enter password or app password") }
+                    MailSettingsInput {
+                        id: passwordField
+                        objectName: "accountPassword"
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 228
+                        Layout.minimumWidth: 0
+                        echoMode: root.passwordVisible ? TextInput.Normal : TextInput.Password
+                        inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
+                        enabled: !root.mail.demo && !root.submitting
+                        Accessible.name: qsTr("Password or app password")
+                        placeholderText: qsTr("Enter password or app password")
+                    }
+                    MailAction {
+                        objectName: "togglePasswordVisibility"
+                        iconOnly: true
+                        iconName: root.passwordVisible ? "eye_slash" : "eye"
+                        accessibleText: root.passwordVisible ? qsTr("Hide password") : qsTr("Show password")
+                        implicitHeight: 24
+                        activeFocusOnTab: true
+                        enabled: passwordField.enabled
+                        onClicked: root.passwordVisible = !root.passwordVisible
+                    }
                 }
                 SettingsItem {
                     allowStacking: false;
@@ -401,6 +487,7 @@ LiquidDialog {
             }
             Text {
                 visible: root.step === 2
+                textFormat: Text.PlainText
                 text: root.receiptState === "failed" ? String(root.receipt.error || "")
                     : root.receiptState === "loading" ? qsTr("Connecting securely and downloading the newest message headers. You can close this window while mail is fetched.")
                     : qsTr("Open your inbox to read mail. Use Check for mail above the message list, or Ctrl+R, to check again.")
@@ -427,7 +514,6 @@ LiquidDialog {
                     color: AppTheme.mutedText; Layout.fillWidth: true; wrapMode: Text.Wrap
                 }
             }
-            Text { visible: root.setupError.length > 0; text: root.setupError; color: AppTheme.destructive; Layout.fillWidth: true; wrapMode: Text.Wrap }
             SettingsGroup {
                 visible: root.step === 1
                 title: root.incomingProtocol === "pop3" ? qsTr("Incoming · POP") : qsTr("Incoming · IMAP")
@@ -456,27 +542,62 @@ LiquidDialog {
                         onActivated: index => root.chooseProtocol(index === 1 ? "pop3" : "imap")
                     }
                 }
+                ServerRow {
+                    id: incomingServer
+                    prefix: "imap"
+                    hostLabel: qsTr("Incoming server")
+                    portLabel: qsTr("Incoming port")
+                    placeholder: root.incomingProtocol === "pop3" ? "pop.example.invalid" : "imap.example.invalid"
+                    startTls: imapTls.checked
+                    enabled: !root.submitting
+                    readOnly: root.mail.demo || root.submitting
+                }
                 SettingsItem {
-                    allowStacking: false; title: qsTr("Server"); MailSettingsInput { id: imapField; Layout.fillWidth: true; Layout.preferredWidth: 260; Layout.minimumWidth: 0; enabled: !root.submitting; readOnly: root.mail.demo || root.submitting; Accessible.name: qsTr("Incoming server"); placeholderText: root.incomingProtocol === "pop3" ? "pop.example.invalid" : "imap.example.invalid" } }
-                SettingsItem {
-                    allowStacking: false; visible: root.advanced; title: qsTr("Port"); MailSettingsInput { id: imapPortField; Layout.preferredWidth: 90; Layout.minimumWidth: 0; enabled: !root.submitting; readOnly: root.mail.demo || root.submitting; Accessible.name: qsTr("Incoming port"); validator: IntValidator { bottom: 1; top: 65535 } } }
-                SettingsItem {
-                    allowStacking: false;
-                    visible: root.advanced; title: qsTr("STARTTLS"); description: qsTr("Off uses implicit TLS, not plaintext.")
-                    SettingsSwitch { id: imapTls; accessibleName: qsTr("Incoming STARTTLS"); enabled: !root.mail.demo && !root.submitting; onToggled: checked => { imapTls.checked = checked; imapPortField.text = root.incomingProtocol === "pop3" ? (checked ? "110" : "995") : (checked ? "143" : "993") } }
+                    allowStacking: false
+                    visible: root.advanced
+                    title: qsTr("STARTTLS")
+                    description: qsTr("Off uses implicit TLS, not plaintext.")
+                    SettingsSwitch {
+                        id: imapTls
+                        objectName: "imapStartTls"
+                        accessibleName: qsTr("Incoming STARTTLS")
+                        enabled: !root.mail.demo && !root.submitting
+                        onToggled: checked => {
+                            imapTls.checked = checked
+                            const pop = root.incomingProtocol === "pop3"
+                            incomingServer.updatePort(checked, pop ? "995" : "993", pop ? "110" : "143")
+                        }
+                    }
                 }
             }
             SettingsGroup {
                 visible: root.step === 1
                 title: qsTr("Outgoing · SMTP")
+                ServerRow {
+                    id: outgoingServer
+                    prefix: "smtp"
+                    hostLabel: qsTr("SMTP server")
+                    portLabel: qsTr("SMTP port")
+                    placeholder: "smtp.example.invalid"
+                    startTls: smtpTls.checked
+                    enabled: !root.submitting
+                    readOnly: root.mail.demo || root.submitting
+                }
                 SettingsItem {
-                    allowStacking: false; title: qsTr("Server"); MailSettingsInput { id: smtpField; Layout.fillWidth: true; Layout.preferredWidth: 260; Layout.minimumWidth: 0; enabled: !root.submitting; readOnly: root.mail.demo || root.submitting; Accessible.name: qsTr("SMTP server"); placeholderText: "smtp.example.invalid" } }
-                SettingsItem {
-                    allowStacking: false; visible: root.advanced; title: qsTr("Port"); MailSettingsInput { id: smtpPortField; Layout.preferredWidth: 90; Layout.minimumWidth: 0; enabled: !root.submitting; readOnly: root.mail.demo || root.submitting; Accessible.name: qsTr("SMTP port"); validator: IntValidator { bottom: 1; top: 65535 } } }
-                SettingsItem {
-                    allowStacking: false;
-                    visible: root.advanced; title: qsTr("STARTTLS"); description: qsTr("Off uses implicit TLS, not plaintext.")
-                    SettingsSwitch { id: smtpTls; accessibleName: qsTr("Outgoing STARTTLS"); enabled: !root.mail.demo && !root.submitting; onToggled: checked => { smtpTls.checked = checked; smtpPortField.text = checked ? "587" : "465" } }
+                    allowStacking: false
+                    visible: root.advanced
+                    title: qsTr("STARTTLS")
+                    description: qsTr("Off uses implicit TLS, not plaintext.")
+                    SettingsSwitch {
+                        id: smtpTls
+                        objectName: "smtpStartTls"
+                        accessibleName: qsTr("Outgoing STARTTLS")
+                        enabled: !root.mail.demo && !root.submitting
+                        onToggled: checked => {
+                            smtpTls.checked = checked
+                            outgoingServer.updatePort(checked, "465", "587")
+                        }
+                    }
                 }
             }
             SettingsGroup {
@@ -488,7 +609,7 @@ LiquidDialog {
                     MailSettingsInput { id: caField; Layout.fillWidth: true; Layout.preferredWidth: 260; Layout.minimumWidth: 0; enabled: !root.submitting; readOnly: root.mail.demo || root.submitting; Accessible.name: qsTr("CA file"); placeholderText: qsTr("System certificates") }
                 }
             }
-            Text { visible: root.step < 2 && !!root.mail.error; text: root.mail.error; color: AppTheme.destructive; font.pixelSize: 11; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            Text { visible: root.step < 2 && !!root.mail.error; text: root.mail.error; textFormat: Text.PlainText; color: AppTheme.destructive; font.pixelSize: 11; Layout.fillWidth: true; wrapMode: Text.Wrap }
         }
     }
     footer: Item {

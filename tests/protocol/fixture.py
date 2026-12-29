@@ -162,6 +162,9 @@ class Server:
                 if self.scenario == "refuse-starttls": self.write(tag + b" NO unavailable\r\n"); continue
                 self.write(tag + b" OK begin TLS\r\n"); self.upgrade(); continue
             if upper.startswith(b"LOGIN "):
+                if self.scenario == "reject-login":
+                    self.write(tag + b" NO fixture-secret Bearer fixture-token private@fixture.invalid Subject: confidential\r\n")
+                    continue
                 if self.scenario == "reuse-normal": time.sleep(0.15)
                 self.write(tag + b" OK logged in\r\n")
             elif upper.startswith(b"AUTHENTICATE XOAUTH2"):
@@ -207,6 +210,9 @@ class Server:
                 assert upper == (b"UID SEARCH 4:6" if self.scenario.startswith("page-batch") else b"UID SEARCH 2:2"), upper
                 self.write((b"* SEARCH 109 205 900\r\n" if self.scenario.startswith("page-batch") else b"* SEARCH 102\r\n") + tag + b" OK search done\r\n")
             elif upper.startswith(b"UID FETCH "):
+                if self.scenario == "reject-headers":
+                    self.write(tag + b" NO private@fixture.invalid subject: confidential\r\n")
+                    continue
                 if self.scenario == "reuse-no" and sum("UID FETCH" in c for c in self.commands) > 1:
                     self.write(tag + b" NO unavailable\r\n"); continue
                 assert b"BODY.PEEK[" in upper, upper
@@ -358,6 +364,7 @@ def main():
                 passed += 1
             for ctx, anchor in ((wrong, ca), (good, ""), (expired, ca)):
                 result, server = invoke("pop", ctx, anchor, "pop-page", starttls)
+                assert f"POP3 localhost:{server.port}" in result["error"] and "Certificate verification failed" in result["error"], result
                 assert not result["ok"] and not any(c.startswith(("USER", "PASS")) for c in server.commands), result
                 passed += 1
         result, server = invoke("pop", good, ca, "pop-page", True, "refuse-starttls")
@@ -486,10 +493,25 @@ def main():
             assert attachment.get_filename() == "测试.txt", attachment.get_filename()
             assert attachment.get_payload(decode=True) == b"synthetic attachment\0bytes", repr(attachment.get_payload(decode=True))
             passed += 1
+            result, server = invoke("imap", good, ca, "page", starttls, "reject-headers")
+            assert not result["ok"] and "Reading message headers" in result["error"], result
+            assert "invalid mail response" in result["error"] and "confidential" not in result["error"], result
+            passed += 1
+            for op in ("folders", "page"):
+                result, server = invoke("imap", good, ca, op, starttls, "reject-login")
+                assert not result["ok"] and "Sign-in was rejected" in result["error"], result
+                assert not any(value in result["error"] for value in ("fixture-token", "@", "confidential", str(ca))), result
+                passed += 1
             for ctx, anchor, reason in ((wrong, ca, "wrong-host"), (good, "", "untrusted"), (expired, ca, "expired")):
                 for protocol, op in (("imap", "page"), ("smtp", "send")):
                     result, server = invoke(protocol, ctx, anchor, op, starttls)
                     assert (not result["ok"] if protocol == "imap" else result["state"] == 1), (reason, result)
+                    if protocol == "imap":
+                        error = result["error"]
+                        assert "Reading message headers" in error and f"IMAP localhost:{server.port}" in error, result
+                        assert ("STARTTLS" if starttls else "implicit TLS") in error, result
+                        assert ("custom CA" if anchor else "system CA") in error and str(ca) not in error, result
+                        assert "Certificate verification failed" in error, result
                     assert not any("LOGIN" in cmd for cmd in server.commands), server.commands
                     passed += 1
         for scenario, state in (("reject", 1), ("data-reject", 1), ("disconnect", 2), ("malformed", 2)):
@@ -501,9 +523,13 @@ def main():
             assert not result["ok"], (scenario, result)
             if scenario == "stale": assert not any("FETCH" in cmd for cmd in server.commands)
             passed += 1
-        for protocol, op in (("imap", "page"), ("smtp", "send")):
+        for protocol, op in (("imap", "page"), ("smtp", "verify-smtp"), ("smtp", "send")):
             result, server = invoke(protocol, good, ca, op, True, "refuse-starttls")
-            assert not result["ok"] if protocol == "imap" else result["state"] == 1
+            if op != "send":
+                assert not result["ok"] and "refused STARTTLS" in result["error"], result
+                assert f"{protocol.upper()} localhost:{server.port}" in result["error"], result
+            else:
+                assert result["state"] == 1, result
             assert not any("LOGIN" in cmd for cmd in server.commands), server.commands
             passed += 1
         result, _ = invoke("imap", good, ca, "page", host="127.0.0.1")
@@ -513,6 +539,7 @@ def main():
         started = time.monotonic()
         result, _ = invoke("imap", good, ca, "page", scenario="stall")
         assert not result["ok"] and time.monotonic() - started < 21, result
+        assert "timed out" in result["error"], result
         passed += 1
     print(f"PASS: {passed} synthetic loopback protocol/TLS scenarios")
 

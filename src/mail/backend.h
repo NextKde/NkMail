@@ -5,10 +5,11 @@
 
 namespace nkmail {
 
-// Only fixed, credential-free diagnostics cross the protocol boundary.
+// Only credential-free diagnostics cross the protocol boundary. Never pass raw server replies.
 class BackendError final : public std::runtime_error {
 public:
     explicit BackendError(const char *message) : std::runtime_error(message) {}
+    explicit BackendError(const QString &message) : std::runtime_error(message.toStdString()) {}
 };
 
 struct InboxStats {

@@ -2,6 +2,7 @@
 #include "TaskRunner.h"
 #include "mail/MailTransport.h"
 #include "auth/GoogleOAuth.h"
+#include <QCoreApplication>
 #include <QObject>
 #include <QPointer>
 namespace nkmail {
@@ -96,6 +97,8 @@ private:
                     if (self && self->m_generation == generation) { self->m_stage = "smtp"; emit self->changed(); }
                 }, Qt::QueuedConnection);
                 transport->verifySmtp(account);
+            } catch (const BackendError &e) {
+                error = QCoreApplication::translate("MailErrors", e.what());
             } catch (...) { error = tr("Connection failed. Check the server settings, application password and trusted certificate."); }
             if (self) QMetaObject::invokeMethod(self, [self, generation, account, error] {
                 if (!self || self->m_generation != generation) return;

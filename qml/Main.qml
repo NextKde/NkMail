@@ -591,6 +591,8 @@ ApplicationWindow {
                 spacing: 12
                 Text {
                     text: transientNotice.message
+                    textFormat: Text.PlainText
+                    Layout.minimumWidth: 0
                     color: mail.error ? AppTheme.destructive : window.ink
                     font.pixelSize: 12
                     wrapMode: Text.Wrap

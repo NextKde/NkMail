@@ -3,6 +3,18 @@
     <context>
         <name>AccountDialog</name>
         <message>
+            <source>Hide password</source>
+            <translation>隐藏密码</translation>
+        </message>
+        <message>
+            <source>Show password</source>
+            <translation>显示密码</translation>
+        </message>
+        <message>
+            <source>Implicit TLS</source>
+            <translation>隐式 TLS</translation>
+        </message>
+        <message>
             <source>Enter you@example.com</source>
             <translation>请输入you@example.com</translation>
         </message>
@@ -642,6 +654,74 @@
     </context>
     <context>
         <name>MailErrors</name>
+        <message>
+            <source>Connection timed out. Check the server, port and TLS mode.</source>
+            <translation>连接超时。请检查服务器、端口和 TLS 模式。</translation>
+        </message>
+        <message>
+            <source>The server refused STARTTLS. Check the port and TLS mode.</source>
+            <translation>服务器拒绝了 STARTTLS。请检查端口和 TLS 模式。</translation>
+        </message>
+        <message>
+            <source>Certificate verification failed. Check the server name, certificate validity and trusted CA.</source>
+            <translation>证书验证失败。请检查服务器名称、证书有效期和受信任的 CA。</translation>
+        </message>
+        <message>
+            <source>TLS handshake failed. Check the port, TLS mode and CA certificate file.</source>
+            <translation>TLS 握手失败。请检查端口、TLS 模式和 CA 证书文件。</translation>
+        </message>
+        <message>
+            <source>Sign-in was rejected. Check the username and app password.</source>
+            <translation>服务器拒绝登录。请检查用户名和应用专用密码。</translation>
+        </message>
+        <message>
+            <source>Cannot reach the server. Check the host name, port and network.</source>
+            <translation>无法连接服务器。请检查主机名、端口和网络。</translation>
+        </message>
+        <message>
+            <source>The connection was interrupted. Check the network and TLS mode.</source>
+            <translation>连接中断。请检查网络和 TLS 模式。</translation>
+        </message>
+        <message>
+            <source>The server refused to open the mailbox. Check folder access.</source>
+            <translation>服务器拒绝打开邮箱。请检查文件夹访问权限。</translation>
+        </message>
+        <message>
+            <source>The server rejected the request or returned an invalid mail response.</source>
+            <translation>服务器拒绝了请求，或返回的邮件响应格式无效。</translation>
+        </message>
+        <message>
+            <source>Checking outgoing mail</source>
+            <translation>验证发件服务器</translation>
+        </message>
+        <message>
+            <source>Reading message headers</source>
+            <translation>读取邮件头</translation>
+        </message>
+        <message>
+            <source>Listing folders</source>
+            <translation>获取文件夹列表</translation>
+        </message>
+        <message>
+            <source>Check the SMTP settings and app password.</source>
+            <translation>请检查 SMTP 设置和应用专用密码。</translation>
+        </message>
+        <message>
+            <source>%1 (%2 %3:%4, %5, %6). %7</source>
+            <translation>%1（%2 %3:%4，%5，%6）。%7</translation>
+        </message>
+        <message>
+            <source>implicit TLS</source>
+            <translation>隐式 TLS</translation>
+        </message>
+        <message>
+            <source>system CA</source>
+            <translation>系统 CA</translation>
+        </message>
+        <message>
+            <source>custom CA</source>
+            <translation>自定义 CA</translation>
+        </message>
         <message>
             <location filename="../src/mail/backend.cpp" line="45" />
             <source>Mail operations must run on a worker thread.</source>
