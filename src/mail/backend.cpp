@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <functional>
 #include <limits>
+#include <iterator>
 #include <set>
 
 namespace nkmail {
@@ -35,10 +36,68 @@ using Mime = mailio::mime;
 using Imap = mailio::imap;
 using Message = mailio::message;
 
+// mailio decodes MIME only after consuming the tagged FETCH completion. A
+// malformed message throws before it clears the completed response. Reset only
+// for those two decoding errors, never for an incomplete command or TLS error.
+class ReadImap final : public Imap {
+public:
+    using Imap::Imap;
+    using Ranges = std::list<messages_range_t>;
+    using Messages = std::map<unsigned long, Message>;
+
+    Messages fetchHeaders(const Ranges &ranges, fetch_options_t flags)
+    {
+        if (ranges.empty()) return {};
+        try {
+            return fetch(ranges, flags, mailio::codec::line_len_policy_t::NONE);
+        } catch (const mailio::mime_error &) {
+        } catch (const mailio::codec_error &) {
+        }
+        if (ranges.size() == 1) {
+            const auto uid = ranges.front().first;
+            Message placeholder;
+            placeholder.flags(responseFlags(uid));
+            reset_grammar_parser();
+            return {{uid, std::move(placeholder)}};
+        }
+        reset_grammar_parser();
+        // Split only the failed group, on the same read-only selection. The
+        // original search bounds this recursion to at most 100 distinct UIDs.
+        const auto mid = std::next(ranges.begin(), ranges.size() / 2);
+        auto messages = fetchHeaders(Ranges(ranges.begin(), mid), flags);
+        messages.merge(fetchHeaders(Ranges(mid, ranges.end()), flags));
+        return messages;
+    }
+
+private:
+    std::vector<std::string> responseFlags(unsigned long uid) const
+    {
+        // UID and FLAGS can appear in either order. Never invent a read state
+        // for a vanished message or copy flags from an unsolicited update.
+        for (const auto &token : mandatory_part_) {
+            const auto &fields = token->parenthesized_list;
+            bool matches = false, hasFlags = false;
+            std::vector<std::string> flags;
+            for (auto it = fields.begin(); it != fields.end(); ++it) {
+                const auto value = std::next(it);
+                if (value == fields.end()) break;
+                const auto key = QByteArray::fromStdString((*it)->atom).toUpper();
+                if (key == "UID") matches = (*value)->atom == std::to_string(uid);
+                if (key == "FLAGS" && (*value)->token_type == grammar_token_t::token_type_t::LIST) {
+                    hasFlags = true;
+                    for (const auto &flag : (*value)->parenthesized_list) flags.push_back(flag->atom);
+                }
+            }
+            if (matches && hasFlags) return flags;
+        }
+        throw BackendError(QT_TRANSLATE_NOOP("MailErrors", "Server returned an invalid page."));
+    }
+};
+
 // The dedicated serial MailboxSync worker owns this session; no socket crosses
 // threads or profiles. Direct backend callers remain one-shot unless opted in.
 struct ReadConnection {
-    std::unique_ptr<Imap> imap;
+    std::unique_ptr<ReadImap> imap;
     QByteArray identity;
     QElapsedTimer idle;
 };
@@ -215,14 +274,14 @@ void login(Imap &imap, const Account &a)
     } else imap.authenticate(utf8(a.username), utf8(a.password), Imap::auth_method_t::LOGIN);
     if (imap.capabilities().count("ID")) imap.client_id("NkMail");
 }
-Imap &readSession(const Account &a, bool reuseConnection, bool &reused)
+ReadImap &readSession(const Account &a, bool reuseConnection, bool &reused)
 {
     const auto key = readIdentity(a);
     if (!reuseConnection || readConnection.identity != key || !readConnection.idle.isValid()
         || readConnection.idle.elapsed() >= 60000) MailioBackend::resetReadConnection();
     reused = bool(readConnection.imap);
     if (!readConnection.imap) {
-        auto connection = std::make_unique<Imap>(utf8(a.imapHost), a.imapPort, Timeout);
+        auto connection = std::make_unique<ReadImap>(utf8(a.imapHost), a.imapPort, Timeout);
         login(*connection, a);
         readConnection.imap = std::move(connection);
         readConnection.identity = key;
@@ -658,13 +717,15 @@ Page MailioBackend::page(const Account &a, const QString &folder, int offset, in
         imap.literal_limit(256 * 1024);
         std::list<Imap::messages_range_t> ranges;
         for (const auto uid : uids) ranges.emplace_back(uid, uid);
-        // One bounded UID request per page. Keep the search's stable identity
-        // window and render newest first regardless of server response order.
-        const auto messages = ranges.empty() ? std::map<unsigned long, mailio::message>{}
-            : imap.fetch(ranges, options(true), mailio::codec::line_len_policy_t::NONE);
+        // The normal path still uses a single bounded UID request.
+        const auto messages = imap.fetchHeaders(ranges, options(true));
         for (auto it = uids.rbegin(); it != uids.rend(); ++it) {
             const auto found = messages.find(*it);
-            if (found != messages.end()) p.messages << summary(found->second, folder, p.uidValidity, *it);
+            if (found == messages.end()) continue;
+            auto item = summary(found->second, folder, p.uidValidity, *it);
+            if (found->second.from().addresses.empty())
+                item.subject = QCoreApplication::translate("MailErrors", "Message headers could not be decoded");
+            p.messages << item;
         }
         p.nextOffset = offset + int(end - begin + 1); p.hasMore = begin > 1;
         finishReadSession(reuseConnection);

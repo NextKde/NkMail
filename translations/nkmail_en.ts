@@ -655,6 +655,10 @@
     <context>
         <name>MailErrors</name>
         <message>
+            <source>Message headers could not be decoded</source>
+            <translation>Message headers could not be decoded</translation>
+        </message>
+        <message>
             <source>Connection timed out. Check the server, port and TLS mode.</source>
             <translation>Connection timed out. Check the server, port and TLS mode.</translation>
         </message>

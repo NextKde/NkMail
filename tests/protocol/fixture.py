@@ -221,11 +221,17 @@ class Server:
                 body = source.split(b"\r\n\r\n", 1)[0] + b"\r\n\r\n" if header else source
                 section = b"BODY[HEADER]" if header else b"BODY[]"
                 if self.scenario.startswith("page-batch"):
-                    assert header and upper.split(b" ", 3)[2] == b"109:109,205:205,900:900", upper
+                    requested = upper.split(b" ", 3)[2].split(b",")
+                    assert header and set(requested) <= {b"109:109", b"205:205", b"900:900"}, upper
                     # Response order differs from the requested/newest-first order.
                     for seq, uid in ((5, 205), (6, 900), (4, 109)):
+                        if f"{uid}:{uid}".encode() not in requested: continue
                         if self.scenario == "page-batch-vanished" and uid == 205: continue
-                        self.write(b"* " + str(seq).encode() + b" FETCH (FLAGS (\\Flagged) " + section + b" {" + str(len(body)).encode() + b"}\r\n" + body + b" UID " + str(uid).encode() + b")\r\n")
+                        data, flags = body, b"(\\Flagged)"
+                        if self.scenario == "page-batch-malformed" and uid == 205:
+                            data = b"From: <>\r\nSubject: private message\r\n\r\n"
+                            flags = b"(\\Seen \\Flagged)"
+                        self.write(b"* " + str(seq).encode() + b" FETCH (FLAGS " + flags + b" " + section + b" {" + str(len(data)).encode() + b"}\r\n" + data + b" UID " + str(uid).encode() + b")\r\n")
                     self.write(tag + b" OK fetched\r\n")
                 elif self.scenario == "oversize":
                     self.write(b"* 2 FETCH (UID 102 " + section + b" {999999999}\r\n")
@@ -430,6 +436,17 @@ def main():
                 assert len(fetches) == 1 and "BODY.PEEK[HEADER]" in fetches[0], fetches
                 assert not any("STORE" in cmd or "SELECT " in cmd for cmd in server.commands), server.commands
                 passed += 1
+            batch, server = invoke("imap", good, ca, "page-batch", starttls, "page-batch-malformed")
+            assert batch["ok"] and batch["nextOffset"] == 3 and batch["hasMore"], batch
+            newest, broken, oldest = batch["messages"]
+            assert newest["uid"] == "900" and oldest["uid"] == "109", batch
+            assert newest["subject"] == oldest["subject"] == "中文测试", batch
+            assert broken == {"uid": "205", "subject": "Message headers could not be decoded",
+                              "flagged": True, "unread": False}, batch
+            fetches = [cmd for cmd in server.commands if "UID FETCH " in cmd]
+            assert len(fetches) <= 5 and all("BODY.PEEK[HEADER]" in cmd for cmd in fetches), fetches
+            assert not any("STORE" in cmd or "SELECT " in cmd for cmd in server.commands), server.commands
+            passed += 1
             content, server = invoke("imap", good, ca, "content", starttls)
             assert content["ok"] and "你好 HTML" in content["text"], content
             assert "bad-script" not in content["text"] and "bad-style" not in content["text"], content

@@ -795,3 +795,9 @@ Old unchecked lists and provider statements above are historical evidence, not a
 - VM testing used an isolated build with the pinned UI, temporary user-space development packages and synthetic loopback services. All 128 protocol scenarios and 36 dependency guard tests passed. The first parallel run hit a Qt WebEngine crash in the reader integration test. It passed separately and during the subsequent suite. Reviewed synthetic light, narrow dark and error captures.
 - No real account was accessed. The cause of the original server failure remains unconfirmed without a diagnostic from that environment.
 - Final VM build passed all 11 CTest targets, including UI, reader, controller, translations and loopback protocol tests.
+
+## Malformed IMAP header isolation · 2026-12-29
+
+- Reproduced the generic header/TLS error in a synthetic IMAP mailbox with an invalid From header. MIME decoding failed after a successful TLS connection and a completed FETCH response. This is one possible cause of the reported error.
+- Split only failed header batches by stable UID on the same read-only connection. A malformed message retains its UID and server flags with a localised placeholder. Normal pages still use one PEEK request. No changes to vendored mailio, body decoding, authentication or certificate checks.
+- The VM passed all 11 CTest targets with mixed valid and malformed headers under implicit TLS and STARTTLS. No real mailbox login or message retrieval. The installed Flatpak has not been replaced.

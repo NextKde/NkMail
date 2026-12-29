@@ -655,6 +655,10 @@
     <context>
         <name>MailErrors</name>
         <message>
+            <source>Message headers could not be decoded</source>
+            <translation>无法解析此邮件的邮件头</translation>
+        </message>
+        <message>
             <source>Connection timed out. Check the server, port and TLS mode.</source>
             <translation>连接超时。请检查服务器、端口和 TLS 模式。</translation>
         </message>
