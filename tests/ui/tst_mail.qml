@@ -1549,10 +1549,11 @@ TestCase {
         mock.demo = false
         const dialog = findChild(app, "accountDialog")
         dialog.addAccount()
+        tryCompare(dialog, "opened", true)
         dialog.nextStep()
         const password = findChild(dialog, "accountPassword")
         const eye = findChild(dialog, "togglePasswordVisibility")
-        tryCompare(eye, "visible", true)
+        tryVerify(() => eye.visible && eye.width > 0 && eye.height > 0)
         compare(password.echoMode, TextInput.Password)
         verify(eye.activeFocusOnTab && eye.accessibleText.length > 0)
         const label = eye.accessibleText
@@ -1561,6 +1562,7 @@ TestCase {
         keyClick(Qt.Key_Space)
         compare(password.echoMode, TextInput.Normal)
         verify(eye.accessibleText !== label)
+        wait(30)
         mouseClick(eye)
         compare(password.echoMode, TextInput.Password)
         compare(password.length, 288)
