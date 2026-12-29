@@ -1,5 +1,14 @@
 # NkMail local delivery goal
 
+## Shared sidebar preview · 2026-12-29
+
+- Local work on `preview/nkmail-shared-sidebar`, based on NkMail `c86a35a4d3b4939c07be1d29e5b59f5096f68a34`. The dependency-only commit `ce117cb` moves the clean gitlink and lock from `5c67fb1` to the merged nextkdeAppDemo `c424bcdce73f91fb93564dd30458f2e75f5ca000`. The upstream dependency gate and all 36 guard tests passed.
+- Only the flush background uses `LiquidSidebarSurface` with the optional `KosSidebarBlur` adapter. The shared light/dark tints are 90%/92% when native blur is active. There is no mail under the sidebar, so its backdrop stays null. The toolbar keeps its own capture. Navigation, the 189 px default, dividers, opaque content and mail logic are unchanged.
+- Reproduce with the default submodule, Qt 6.8.2 and `NKMAIL_BUILD_TESTS=ON`. Run `nkmail --demo --language=zh_CN --review-scenario=inbox --review-width=1240 --review-height=800 --appearance=light --screenshot=/tmp/nkmail-light.png` in an isolated profile and repeat with dark appearance and a different filename. Keep WebEngine sandboxing enabled.
+- In Qt Quick offscreen software mode, switching the dependency alone changed 157 pixels of the Get Mail label in each theme. Adding the sidebar changed only x = 0–188 in each 1240 × 800 capture. Removing the old 0.95 layer restores opaque theme fills (#F5F5F7 and #242426). The toolbar to the right, divider, message list and reader matched the dependency-only build pixel for pixel.
+- Seven focused UI cases passed with KF6 WindowSystem linked. Nine passed in a UI test target configured with `-DCMAKE_DISABLE_FIND_PACKAGE_KF6WindowSystem=ON`. Coverage includes the shared surface, reduced transparency, window hide/minimize/fullscreen and restore, column resizing and sidebar navigation. The full application linked the optional native adapter. Only synthetic data was used. No mail server or live account was accessed.
+- Pending on a real KWin Wayland session with the usual screenshot permissions. Compare two backgrounds in each theme, inspect the resized blur region, and disable blur or reduce transparency to confirm the transition to solid. These software captures do not verify native blur, compositor-owned controls or hardware GPU cost. This is a local preview only.
+
 ## Flatpak KWin controls and sidebar follow-up · 2026-11-10
 
 - User reported an application-drawn region over KWin-owned traffic lights, folder icon/title alignment, and insufficient hover spacing. Preserve the window contract: publish button geometry to KWin; hide client fallback when the compositor acknowledges ownership.
