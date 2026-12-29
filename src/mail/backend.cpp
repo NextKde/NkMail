@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <functional>
 #include <limits>
+#include <iterator>
 #include <set>
 
 namespace nkmail {
@@ -35,10 +36,68 @@ using Mime = mailio::mime;
 using Imap = mailio::imap;
 using Message = mailio::message;
 
+// mailio decodes MIME only after consuming the tagged FETCH completion. A
+// malformed message throws before it clears the completed response. Reset only
+// for those two decoding errors, never for an incomplete command or TLS error.
+class ReadImap final : public Imap {
+public:
+    using Imap::Imap;
+    using Ranges = std::list<messages_range_t>;
+    using Messages = std::map<unsigned long, Message>;
+
+    Messages fetchHeaders(const Ranges &ranges, fetch_options_t flags)
+    {
+        if (ranges.empty()) return {};
+        try {
+            return fetch(ranges, flags, mailio::codec::line_len_policy_t::NONE);
+        } catch (const mailio::mime_error &) {
+        } catch (const mailio::codec_error &) {
+        }
+        if (ranges.size() == 1) {
+            const auto uid = ranges.front().first;
+            Message placeholder;
+            placeholder.flags(responseFlags(uid));
+            reset_grammar_parser();
+            return {{uid, std::move(placeholder)}};
+        }
+        reset_grammar_parser();
+        // Split only the failed group, on the same read-only selection. The
+        // original search bounds this recursion to at most 100 distinct UIDs.
+        const auto mid = std::next(ranges.begin(), ranges.size() / 2);
+        auto messages = fetchHeaders(Ranges(ranges.begin(), mid), flags);
+        messages.merge(fetchHeaders(Ranges(mid, ranges.end()), flags));
+        return messages;
+    }
+
+private:
+    std::vector<std::string> responseFlags(unsigned long uid) const
+    {
+        // UID and FLAGS can appear in either order. Never invent a read state
+        // for a vanished message or copy flags from an unsolicited update.
+        for (const auto &token : mandatory_part_) {
+            const auto &fields = token->parenthesized_list;
+            bool matches = false, hasFlags = false;
+            std::vector<std::string> flags;
+            for (auto it = fields.begin(); it != fields.end(); ++it) {
+                const auto value = std::next(it);
+                if (value == fields.end()) break;
+                const auto key = QByteArray::fromStdString((*it)->atom).toUpper();
+                if (key == "UID") matches = (*value)->atom == std::to_string(uid);
+                if (key == "FLAGS" && (*value)->token_type == grammar_token_t::token_type_t::LIST) {
+                    hasFlags = true;
+                    for (const auto &flag : (*value)->parenthesized_list) flags.push_back(flag->atom);
+                }
+            }
+            if (matches && hasFlags) return flags;
+        }
+        throw BackendError(QT_TRANSLATE_NOOP("MailErrors", "Server returned an invalid page."));
+    }
+};
+
 // The dedicated serial MailboxSync worker owns this session; no socket crosses
 // threads or profiles. Direct backend callers remain one-shot unless opted in.
 struct ReadConnection {
-    std::unique_ptr<Imap> imap;
+    std::unique_ptr<ReadImap> imap;
     QByteArray identity;
     QElapsedTimer idle;
 };
@@ -138,6 +197,66 @@ mailio::dialog_ssl::ssl_options_t tlsOptions(const Account &a)
 {
     return {boost::asio::ssl::context::tls_client, boost::asio::ssl::verify_peer, utf8(a.caFile)};
 }
+enum class MailStage { Folders, Headers, Smtp };
+
+// mailio details can contain entire protocol lines, including credentials or mail.
+// Map only recognised failures to fixed advice, never interpolate the exception.
+QString failureReason(const std::exception &error)
+{
+    const auto message = QByteArray(error.what()).left(128).toLower();
+    if (message.contains("timed out"))
+        return QCoreApplication::translate("MailErrors", "Connection timed out. Check the server, port and TLS mode.");
+    if (message.startsWith("start tls"))
+        return QCoreApplication::translate("MailErrors", "The server refused STARTTLS. Check the port and TLS mode.");
+    if (message.startsWith("tls handshake") || message.startsWith("switching to ssl")) {
+        if (const auto *dialog = dynamic_cast<const mailio::dialog_error *>(&error)) {
+            const auto detail = QByteArray::fromStdString(dialog->details().substr(0, 256)).toLower();
+            if (detail.contains("certificate verify failed"))
+                return QCoreApplication::translate("MailErrors", "Certificate verification failed. Check the server name, certificate validity and trusted CA.");
+        }
+        return QCoreApplication::translate("MailErrors", "TLS handshake failed. Check the port, TLS mode and CA certificate file.");
+    }
+    if (message.startsWith("authentication ") || message == "username rejection." || message == "password rejection.")
+        return QCoreApplication::translate("MailErrors", "Sign-in was rejected. Check the username and app password.");
+    if (message.contains("connecting failed"))
+        return QCoreApplication::translate("MailErrors", "Cannot reach the server. Check the host name, port and network.");
+    if (message.startsWith("network "))
+        return QCoreApplication::translate("MailErrors", "The connection was interrupted. Check the network and TLS mode.");
+    if (message.startsWith("select or examine"))
+        return QCoreApplication::translate("MailErrors", "The server refused to open the mailbox. Check folder access.");
+    if (message.startsWith("fetching message"))
+        return QCoreApplication::translate("MailErrors", "The server rejected the header request.");
+    if (message.contains("parsing failure") || message.contains("parser failure"))
+        return QCoreApplication::translate("MailErrors", "The server returned an invalid mail response.");
+    return {};
+}
+
+BackendError connectionFailure(const Account &a, MailStage stage, const std::exception &error)
+{
+    const bool smtp = stage == MailStage::Smtp;
+    const bool startTls = smtp ? a.smtpStartTls : a.imapStartTls;
+    const auto operation = smtp ? QCoreApplication::translate("MailErrors", "Checking outgoing mail")
+        : stage == MailStage::Headers ? QCoreApplication::translate("MailErrors", "Reading message headers")
+                                    : QCoreApplication::translate("MailErrors", "Listing folders");
+    const auto protocol = smtp ? QStringLiteral("SMTP") : a.incomingProtocol == "pop3" ? QStringLiteral("POP3") : QStringLiteral("IMAP");
+    auto host = smtp ? a.smtpHost : a.imapHost;
+    static const QRegularExpression safeHost(QStringLiteral("\\A[a-zA-Z0-9._:-]{1,253}\\z"));
+    if (!safeHost.match(host).hasMatch()) host = QStringLiteral("…");
+    else if (host.contains(u':')) host = QStringLiteral("[%1]").arg(host);
+    auto reason = failureReason(error);
+    if (reason.isEmpty()) {
+        reason = stage == MailStage::Headers
+            ? QCoreApplication::translate("MailErrors", "Unable to read message headers. Check account, connection and trusted TLS certificate.")
+            : smtp ? QCoreApplication::translate("MailErrors", "Check the SMTP settings and app password.")
+                   : QCoreApplication::translate("MailErrors", "Unable to list folders. Check account, connection and trusted TLS certificate.");
+    }
+    return BackendError(QCoreApplication::translate("MailErrors", "%1 (%2 %3:%4, %5, %6). %7")
+        .arg(operation, protocol, host, QString::number(smtp ? a.smtpPort : a.imapPort),
+             startTls ? QStringLiteral("STARTTLS") : QCoreApplication::translate("MailErrors", "implicit TLS"),
+             a.caFile.isEmpty() ? QCoreApplication::translate("MailErrors", "system CA")
+                                : QCoreApplication::translate("MailErrors", "custom CA"), reason));
+}
+
 void smtpLogin(mailio::smtp &smtp, const Account &a)
 {
     if (a.authMethod == "google_oauth") {
@@ -157,14 +276,14 @@ void login(Imap &imap, const Account &a)
     } else imap.authenticate(utf8(a.username), utf8(a.password), Imap::auth_method_t::LOGIN);
     if (imap.capabilities().count("ID")) imap.client_id("NkMail");
 }
-Imap &readSession(const Account &a, bool reuseConnection, bool &reused)
+ReadImap &readSession(const Account &a, bool reuseConnection, bool &reused)
 {
     const auto key = readIdentity(a);
     if (!reuseConnection || readConnection.identity != key || !readConnection.idle.isValid()
         || readConnection.idle.elapsed() >= 60000) MailioBackend::resetReadConnection();
     reused = bool(readConnection.imap);
     if (!readConnection.imap) {
-        auto connection = std::make_unique<Imap>(utf8(a.imapHost), a.imapPort, Timeout);
+        auto connection = std::make_unique<ReadImap>(utf8(a.imapHost), a.imapPort, Timeout);
         login(*connection, a);
         readConnection.imap = std::move(connection);
         readConnection.identity = key;
@@ -573,6 +692,7 @@ QList<Folder> MailioBackend::folders(const Account &a)
         visit(tree, {}, 0);
         return result;
     } catch (const BackendError &) { throw; }
+      catch (const std::exception &e) { throw connectionFailure(a, MailStage::Folders, e); }
       catch (...) { throw BackendError(QT_TRANSLATE_NOOP("MailErrors", "Unable to list folders. Check account, connection and trusted TLS certificate.")); }
 }
 Page MailioBackend::page(const Account &a, const QString &folder, int offset, int limit, bool reuseConnection)
@@ -599,22 +719,25 @@ Page MailioBackend::page(const Account &a, const QString &folder, int offset, in
         imap.literal_limit(256 * 1024);
         std::list<Imap::messages_range_t> ranges;
         for (const auto uid : uids) ranges.emplace_back(uid, uid);
-        // One bounded UID request per page. Keep the search's stable identity
-        // window and render newest first regardless of server response order.
-        const auto messages = ranges.empty() ? std::map<unsigned long, mailio::message>{}
-            : imap.fetch(ranges, options(true), mailio::codec::line_len_policy_t::NONE);
+        // The normal path still uses a single bounded UID request.
+        const auto messages = imap.fetchHeaders(ranges, options(true));
         for (auto it = uids.rbegin(); it != uids.rend(); ++it) {
             const auto found = messages.find(*it);
-            if (found != messages.end()) p.messages << summary(found->second, folder, p.uidValidity, *it);
+            if (found == messages.end()) continue;
+            auto item = summary(found->second, folder, p.uidValidity, *it);
+            if (found->second.from().addresses.empty())
+                item.subject = QCoreApplication::translate("MailErrors", "Message headers could not be decoded");
+            p.messages << item;
         }
         p.nextOffset = offset + int(end - begin + 1); p.hasMore = begin > 1;
         finishReadSession(reuseConnection);
         return p;
-    } catch (const mailio::dialog_error &) {
+    } catch (const mailio::dialog_error &e) {
         resetReadConnection();
         if (retryReusedConnection) return page(a, folder, offset, limit, true);
-        throw BackendError(QT_TRANSLATE_NOOP("MailErrors", "Unable to read message headers. Check account, connection and trusted TLS certificate."));
+        throw connectionFailure(a, MailStage::Headers, e);
     } catch (const BackendError &) { resetReadConnection(); throw; }
+      catch (const std::exception &e) { resetReadConnection(); throw connectionFailure(a, MailStage::Headers, e); }
       catch (...) { resetReadConnection(); throw BackendError(QT_TRANSLATE_NOOP("MailErrors", "Unable to read message headers. Check account, connection and trusted TLS certificate.")); }
 }
 QList<QVariantMap> MailioBackend::search(const Account &a, const QString &folder, const QString &validity,
@@ -697,10 +820,13 @@ Content MailioBackend::content(const Account &a, const QString &folder, const QS
 void MailioBackend::verifySmtp(const Account &a)
 {
     accountValid(a, true);
-    mailio::smtp smtp(utf8(a.smtpHost), a.smtpPort, Timeout);
-    smtp.ssl_options(tlsOptions(a)); smtp.start_tls(a.smtpStartTls);
-    smtp.source_hostname("nkmail.invalid");
-    smtpLogin(smtp, a);
+    try {
+        mailio::smtp smtp(utf8(a.smtpHost), a.smtpPort, Timeout);
+        smtp.ssl_options(tlsOptions(a)); smtp.start_tls(a.smtpStartTls);
+        smtp.source_hostname("nkmail.invalid");
+        smtpLogin(smtp, a);
+    } catch (const BackendError &) { throw; }
+      catch (const std::exception &e) { throw connectionFailure(a, MailStage::Smtp, e); }
 }
 SendResult MailioBackend::send(const Account &a, const Draft &d, QByteArray *raw)
 {

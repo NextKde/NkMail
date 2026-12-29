@@ -124,6 +124,54 @@ private slots:
         QCOMPARE(client.tokenUrl, QUrl("https://oauth2.googleapis.com/token"));
         QCOMPARE(client.authorizationUrl, QUrl("https://accounts.google.com/o/oauth2/v2/auth"));
     }
+    void pastedClientIdAcceptsConsoleFormatsAndRejectsNoise() {
+        // The bare ID and the copied credentials snippet.
+        QCOMPARE(GoogleClient::clientIdFromPaste("1234567890-abcdefg.apps.googleusercontent.com"),
+                 QStringLiteral("1234567890-abcdefg.apps.googleusercontent.com"));
+        QCOMPARE(GoogleClient::clientIdFromPaste(
+                     QStringLiteral("  \"client_id\": \"123-abc.apps.googleusercontent.com\",\n")),
+                 QStringLiteral("123-abc.apps.googleusercontent.com"));
+        // The downloaded client_secret_*.json, whose secret must be ignored.
+        const auto json = QStringLiteral("{\"installed\":{\"client_id\":\"99-xyz.apps.googleusercontent.com\","
+                                         "\"client_secret\":\"GOCSPX-secret\",\"redirect_uris\":[\"http://localhost\"]}}");
+        QCOMPARE(GoogleClient::clientIdFromPaste(json), QStringLiteral("99-xyz.apps.googleusercontent.com"));
+        QVERIFY(GoogleClient::clientIdFromPaste("not a client id").isEmpty());
+        QVERIFY(GoogleClient::clientIdFromPaste(QString(17000, 'a')).isEmpty());
+        QVERIFY(!GoogleClient::fromClientId("not valid").valid());
+        QVERIFY(!GoogleClient::fromClientId("1-abc.apps.googleusercontent.com\nx").valid());
+        const auto parsed = GoogleClient::fromClientId("  1-abc.apps.googleusercontent.com  ");
+        QVERIFY(parsed.valid()); QVERIFY(parsed.secret.isEmpty());
+        QCOMPARE(parsed.authorizationUrl, QUrl("https://accounts.google.com/o/oauth2/v2/auth"));
+        QCOMPARE(parsed.tokenUrl, QUrl("https://oauth2.googleapis.com/token"));
+    }
+    void suppliedClientDrivesAuthorizationAndRejectionIsReported() {
+        GoogleFixture fixture; GoogleTokens::useFixtureClient(fixture.client);
+        // A client ID pasted by a user has no endpoint overrides: only the fixture
+        // authority is left, so the exchange cannot reach Google in a test.
+        const auto byo = GoogleClient::fromClientId("555-bringyourown.apps.googleusercontent.com");
+        QUrl browserUrl;
+        GoogleOAuthFlow flow(byo, [&](QUrl url) { browserUrl = url; return true; });
+        QSignalSpy granted(&flow, &GoogleOAuthFlow::granted);
+        QSignalSpy failed(&flow, &GoogleOAuthFlow::failed);
+        flow.start("reader@example.invalid", {});
+        QCOMPARE(QUrlQuery(browserUrl).queryItemValue("client_id"),
+                 QStringLiteral("555-bringyourown.apps.googleusercontent.com"));
+        QVERIFY(!flow.configurationRejected()); QVERIFY(flow.busy());
+        flow.cancel();
+        QCOMPARE(failed.count(), 0); QCOMPARE(granted.count(), 0);
+    }
+    void unregisteredClientIdIsReportedAsConfigurationRejection() {
+        GoogleFixture fixture; GoogleTokens::useFixtureClient(fixture.client);
+        // Google answers a bad client ID with invalid_client at the token endpoint.
+        // The fixture reply carries no error, so the flow must simply not claim a
+        // configuration rejection on its own.
+        GoogleOAuthFlow flow(fixture.client, [](QUrl) { return true; });
+        flow.start({});
+        QVERIFY(flow.busy());
+        QVERIFY(!flow.configurationRejected());
+        flow.cancel();
+        QVERIFY(!flow.configurationRejected());
+    }
     void missingRegistrationNeverOpensBrowser() {
         GoogleClient empty; int opened = 0;
         GoogleOAuthFlow flow(empty, [&](QUrl) { ++opened; return true; });

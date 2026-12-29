@@ -120,10 +120,14 @@ ApplicationWindow {
         draftsVisible = false
         if (scenario === "account-add") { accountDialog.addAccount(); return }
         if (scenario === "account-google") {
-            accountDialog.editAccount({id: "demo-google", name: "Alex Example", address: "alex@example.invalid",
-                username: "alex@example.invalid", imapHost: "imap.gmail.com", smtpHost: "smtp.gmail.com",
-                imapPort: 993, smtpPort: 465, serverSavesSent: true})
-            accountDialog.showGooglePasswordReview()
+            accountDialog.addAccount()
+            accountDialog.reviewGoogleSignIn("alex@example.invalid")
+            return
+        }
+        if (scenario === "account-google-auth") {
+            accountDialog.addAccount()
+            accountDialog.reviewGoogleSignIn("alex@example.invalid")
+            accountDialog.reviewGoogleDevice()
             return
         }
         if (scenario === "flagged") { mail.selectSmartMailbox("flagged"); return }
@@ -591,6 +595,8 @@ ApplicationWindow {
                 spacing: 12
                 Text {
                     text: transientNotice.message
+                    textFormat: Text.PlainText
+                    Layout.minimumWidth: 0
                     color: mail.error ? AppTheme.destructive : window.ink
                     font.pixelSize: 12
                     wrapMode: Text.Wrap

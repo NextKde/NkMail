@@ -1,0 +1,69 @@
+diff --git a/third_party/mailio/src/imap.cpp b/third_party/mailio/src/imap.cpp
+index 5b4d20c..349bf8a 100644
+--- a/third_party/mailio/src/imap.cpp
++++ b/third_party/mailio/src/imap.cpp
+@@ -74,6 +74,8 @@ const string imap::QUOTED_STRING_SEPARATOR{"\""};
+ 
+ string imap::messages_range_to_string(imap::messages_range_t id_pair)
+ {
++    if (id_pair.second.has_value() && id_pair.second.value() == id_pair.first)
++        return to_string(id_pair.first);
+     return to_string(id_pair.first) + (id_pair.second.has_value() ? RANGE_SEPARATOR + to_string(id_pair.second.value()) : RANGE_SEPARATOR + RANGE_ALL);
+ }
+ 
+@@ -423,23 +425,41 @@ imap::fetch(const list<messages_range_t>& messages_range, fetch_options_t option
+ 
+     // Parse IMAP response into tokens defined by the grammar.
+ 
++    auto is_untagged_fetch = [](const string& response) {
++        size_t pos = 0;
++        while (pos < response.size() && std::isdigit(static_cast<unsigned char>(response[pos])))
++            ++pos;
++        return pos > 0 && pos + 6 < response.size() && response[pos] == ' ' &&
++            iequals(response.substr(pos + 1, 5), "FETCH") && response[pos + 6] == ' ';
++    };
++
+     bool more_read = true;
+     while (more_read)
+     {
+-        string line = dlg_->receive();
+-        if (literal_state_ == string_literal_state_t::READING || parenthesis_list_counter_ > 0)
++        if (literal_state_ == string_literal_state_t::READING)
++        {
++            string line = dlg_->receive(true);
++            trim_eol(line);
++            parse_grammar(line);
++        }
++        else if (parenthesis_list_counter_ > 0)
+         {
++            string line = dlg_->receive();
+             parse_grammar(line);
+         }
+         else
+         {
++            string line = dlg_->receive();
+             tag_result_response_t parsed_line = parse_tag_result(line);
+             if (parsed_line.tag == UNTAGGED_RESPONSE)
+-                parse_grammar(parsed_line.response);
++            {
++                if (!parsed_line.result.has_value() && is_untagged_fetch(parsed_line.response))
++                    parse_grammar(parsed_line.response);
++            }
+             else if (parsed_line.tag == to_string(tag_))
+             {
+-                if (parsed_line.result.value() != tag_result_response_t::OK)
+-                    throw imap_error("Fetching message failure.", "");
++                if (!parsed_line.result.has_value() || parsed_line.result.value() != tag_result_response_t::OK)
++                    throw imap_error("Fetching message failure.", "Response=`" + parsed_line.response + "`.");
+                 more_read = false;
+             }
+         }
+@@ -1716,6 +1736,8 @@ void imap::parse_string_literal(string::const_iterator imap_string_end, string::
+             cur_token->literal_size.size() > 9 || stoul(cur_token->literal_size) > literal_limit_)
+             throw imap_error("IMAP literal exceeds safety limit.", "");
+         literal_bytes_read = 0;
++        if (stoul(cur_token->literal_size) == 0)
++            literal_state_ = string_literal_state_t::NONE;
+     }
+     // The literal is being read, it can be spread over multiple lines.
+     else if (literal_state_ == string_literal_state_t::READING)

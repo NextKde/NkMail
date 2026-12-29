@@ -10,7 +10,7 @@ ColumnLayout {
     readonly property string provider: Profiles.ids[currentIndex] || "manual"
     readonly property bool available: Profiles.settings(provider).available
     readonly property var labels: [qsTr("Other mail account"), "iCloud", "Google / Gmail", "QQ Mail", qsTr("Tencent Exmail"), "163", "126", "Yahoo", "AOL"]
-    readonly property string guidance: provider === "google" ? qsTr("Enable two-step verification in your Google account and generate an app password. Use that app password here, not your Google account password.")
+    readonly property string guidance: provider === "google" ? qsTr("Use an app password, or sign in with Google so no password is stored.")
         : ['qq','exmail','163','126'].indexOf(provider) >= 0
             ? qsTr("Enable IMAP or POP and SMTP in your webmail settings and use the client authorization code when required.")
         : provider === "icloud" ? qsTr("Connect with IMAP and SMTP using an Apple app-specific password. Apple Account sign-in is not available.")

@@ -25,7 +25,11 @@ void InboxSync::cancel() {
     m_sync->resetReadConnection();
 }
 void InboxSync::failed(const Account &account, const QString &error) {
-    m_failures.append(QStringLiteral("%1: %2").arg(account.name.isEmpty() ? account.address : account.name, error));
+    // Never prepend the mailbox address to a sanitised connection diagnostic.
+    if (account.name.isEmpty() || account.name.contains(u'@'))
+        m_failures.append(error);
+    else
+        m_failures.append(QStringLiteral("%1: %2").arg(account.name, error));
 }
 void InboxSync::next(quint64 generation) {
     if (generation != m_generation) return;

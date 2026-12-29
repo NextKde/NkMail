@@ -1545,6 +1545,126 @@ TestCase {
         compare(Profiles.logo("manual"), "")
         dialog.close()
     }
+    function test_account_password_visibility_and_reset() {
+        mock.demo = false
+        const dialog = findChild(app, "accountDialog")
+        dialog.addAccount()
+        tryCompare(dialog, "opened", true)
+        dialog.nextStep()
+        const password = findChild(dialog, "accountPassword")
+        const eye = findChild(dialog, "togglePasswordVisibility")
+        tryVerify(() => eye.visible && eye.width > 0 && eye.height > 0)
+        compare(password.echoMode, TextInput.Password)
+        verify(eye.activeFocusOnTab && eye.accessibleText.length > 0)
+        const label = eye.accessibleText
+        password.text = "synthetic".repeat(32)
+        eye.forceActiveFocus()
+        keyClick(Qt.Key_Space)
+        compare(password.echoMode, TextInput.Normal)
+        verify(eye.accessibleText !== label)
+        wait(30)
+        mouseClick(eye)
+        compare(password.echoMode, TextInput.Password)
+        compare(password.length, 288)
+        eye.clicked()
+        dialog.step = 0
+        compare(password.echoMode, TextInput.Password)
+        compare(password.length, 0)
+        dialog.nextStep()
+        password.text = "synthetic"
+        eye.clicked()
+        dialog.submitting = true
+        verify(!eye.enabled)
+        compare(password.echoMode, TextInput.Password)
+        dialog.submitting = false
+        eye.clicked()
+        dialog.close()
+        tryCompare(password, "length", 0)
+        compare(password.echoMode, TextInput.Password)
+    }
+    function test_account_custom_ports_and_tls() {
+        mock.demo = false
+        const dialog = findChild(app, "accountDialog")
+        dialog.addAccount()
+        findChild(dialog, "accountAddress").text = "sample@example.invalid"
+        dialog.nextStep()
+        const incoming = findChild(dialog, "imapPort")
+        const outgoing = findChild(dialog, "smtpPort")
+        const imapTls = findChild(dialog, "imapStartTls")
+        const smtpTls = findChild(dialog, "smtpStartTls")
+        verify(!dialog.advanced && !imapTls.visible && !smtpTls.visible)
+        for (const id of ["imapHost", "imapPort", "smtpHost", "smtpPort"]) {
+            const field = findChild(dialog, id)
+            tryCompare(field, "visible", true)
+            verify(field.enabled && !field.readOnly)
+        }
+        findChild(dialog, "imapHost").text = "imap.example.invalid"
+        findChild(dialog, "smtpHost").text = "smtp.example.invalid"
+        findChild(dialog, "accountPassword").text = "synthetic"
+        for (const invalid of ["0", "65536", ""]) {
+            incoming.text = invalid
+            verify(!dialog.valid())
+        }
+        incoming.text = "1143"
+        outgoing.text = "1587"
+        verify(dialog.valid())
+        findChild(dialog, "accountPassword").text = ""
+        dialog.advanced = true
+        for (const enabled of [true, false]) {
+            imapTls.toggle()
+            smtpTls.toggle()
+            const config = dialog.configuration()
+            compare(config.imapStartTls, enabled)
+            compare(config.smtpStartTls, enabled)
+            compare(config.imapPort, 1143)
+            compare(config.smtpPort, 1587)
+        }
+        for (const mode of ["light", "dark"]) {
+            AppTheme.appearanceMode = mode
+            app.width = mode === "light" ? 1180 : 460
+            dialog.advanced = mode === "dark"
+            wait(100)
+            const password = findChild(dialog, "accountPassword")
+            const eye = findChild(dialog, "togglePasswordVisibility")
+            verify(password.width > 0 && eye.mapToItem(password, 0, 0).x >= password.width)
+            for (const field of [incoming, outgoing, eye]) {
+                const point = field.mapToItem(dialog.contentItem, 0, 0)
+                verify(point.x >= 0 && point.x + field.width <= dialog.contentItem.width + 1)
+            }
+            if (imagePolicyCapture.capturePath.length)
+                grabImage(app.contentItem).save(imagePolicyCapture.capturePath + ".account-" + mode + ".png")
+        }
+        incoming.text = "993"
+        outgoing.text = "465"
+        imapTls.toggle()
+        smtpTls.toggle()
+        compare(dialog.configuration().imapPort, 143)
+        compare(dialog.configuration().smtpPort, 587)
+        imapTls.toggle()
+        smtpTls.toggle()
+        compare(dialog.configuration().imapPort, 993)
+        compare(dialog.configuration().smtpPort, 465)
+        dialog.chooseProtocol("pop3")
+        imapTls.toggle()
+        compare(dialog.configuration().imapPort, 110)
+        incoming.text = "1110"
+        imapTls.toggle()
+        compare(dialog.configuration().imapPort, 1110)
+        dialog.editAccount({id: "example", address: "sample@example.invalid", username: "sample@example.invalid",
+            imapHost: "imap.example.invalid", imapPort: 1143, imapStartTls: true, caFile: "example.pem",
+            smtpHost: "smtp.example.invalid", smtpPort: 1587})
+        compare(dialog.configuration().imapPort, 1143)
+        compare(dialog.configuration().smtpPort, 1587)
+        verify(dialog.configuration().imapStartTls)
+        dialog.setupError = "Reading message headers (IMAP imap.example.invalid:1143, STARTTLS, custom CA). Certificate verification failed. Check the server name, certificate validity and trusted CA."
+        const message = findChild(dialog, "accountSetupError")
+        tryVerify(() => message.visible && message.lineCount > 1 && !message.truncated)
+        if (imagePolicyCapture.capturePath.length) {
+            wait(100)
+            grabImage(app.contentItem).save(imagePolicyCapture.capturePath + ".account-error.png")
+        }
+        dialog.close()
+    }
     function test_account_settings_editing_and_switch_bindings() {
         const dialog = findChild(app, "accountDialog")
         const oldDemo = mock.demo
