@@ -52,7 +52,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=ROOT / 'build/flatpak')
     parser.add_argument('--arch', choices=['x86_64', 'aarch64'], default='x86_64')
+    parser.add_argument('--source-repo', default='NextKde/NkMail')
     args = parser.parse_args()
+    if not re.fullmatch(r'[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+', args.source_repo):
+        parser.error('Expected a GitHub owner/repository')
     work = args.output.resolve()
     work.mkdir(parents=True, exist_ok=True)
     artifacts = work / 'artifacts'
@@ -63,7 +66,7 @@ def main():
     subprocess.run(['python3', 'scripts/check_ui_dependency.py'], cwd=ROOT, check=True)
     version = re.search(r'project\(NkMail VERSION ([0-9.]+)', (ROOT / 'CMakeLists.txt').read_text()).group(1)
     manifest = json.loads((ROOT / f'packaging/flatpak/{APP_ID}.json').read_text())
-    manifest['modules'][-1]['sources'] = [{'type': 'git', 'url': 'https://github.com/NextKde/NkMail.git', 'commit': revision}]
+    manifest['modules'][-1]['sources'] = [{'type': 'git', 'url': f'https://github.com/{args.source_repo}.git', 'commit': revision}]
     manifest_file = work / f'{APP_ID}.json'
     manifest_file.write_text(json.dumps(manifest, indent=2) + '\n')
     environment = {}

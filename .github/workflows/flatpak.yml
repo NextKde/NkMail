@@ -37,8 +37,9 @@ jobs:
       - name: Build pinned package and exact release metadata
         id: bundle
         env:
+          SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 packaging/flatpak/build_bundle.py --arch ${{ matrix.arch }}
+        run: python3 packaging/flatpak/build_bundle.py --source-repo "$SOURCE_REPO" --arch ${{ matrix.arch }}
       - name: Install, launch offline, reinstall and preserve data on uninstall
         env:
           XDG_CURRENT_DESKTOP: GNOME
