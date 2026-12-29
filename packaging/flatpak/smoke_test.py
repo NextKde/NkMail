@@ -10,7 +10,8 @@ import time
 
 artifacts = Path(sys.argv[1]).resolve()
 plan = json.loads((artifacts / 'flatpak-release.json').read_text())
-entry = plan['bundles']['x86_64']
+arch = subprocess.check_output(['flatpak', '--default-arch'], text=True).strip()
+entry = plan['bundles'][arch]
 app = plan['appId']
 bundle = artifacts / entry['asset']
 assert hashlib.file_digest(bundle.open('rb'), 'sha256').hexdigest() == entry['sha256']

@@ -14,8 +14,12 @@ permissions:
   contents: read
 jobs:
   flatpak:
-    name: flatpak-package
-    runs-on: ubuntu-24.04
+    name: ${{ matrix.arch == 'x86_64' && 'flatpak-package' || 'flatpak-package-aarch64' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -25,6 +29,7 @@ jobs:
           persist-credentials: false
       - name: Install build tools in the disposable CI VM
         run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y flatpak flatpak-builder ostree python3 elfutils desktop-file-utils optipng librsvg2-common xvfb xauth dbus-x11 fonts-noto-cjk xdg-desktop-portal xdg-desktop-portal-gtk
           flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
@@ -33,7 +38,7 @@ jobs:
         id: bundle
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 packaging/flatpak/build_bundle.py
+        run: python3 packaging/flatpak/build_bundle.py --arch ${{ matrix.arch }}
       - name: Install, launch offline, reinstall and preserve data on uninstall
         env:
           XDG_CURRENT_DESKTOP: GNOME
@@ -42,7 +47,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always() && steps.bundle.outcome == 'success'
         with:
-          name: nkmail-flatpak-x86_64
+          name: nkmail-flatpak-${{ matrix.arch }}
           path: build/flatpak/artifacts/
           if-no-files-found: error
           retention-days: 14

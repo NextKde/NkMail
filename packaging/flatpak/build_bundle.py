@@ -51,7 +51,7 @@ def make_plan(bundle, repo, revision, version, arch):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=ROOT / 'build/flatpak')
-    parser.add_argument('--arch', choices=['x86_64'], default='x86_64')
+    parser.add_argument('--arch', choices=['x86_64', 'aarch64'], default='x86_64')
     args = parser.parse_args()
     work = args.output.resolve()
     work.mkdir(parents=True, exist_ok=True)
