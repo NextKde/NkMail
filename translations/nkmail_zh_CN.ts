@@ -691,8 +691,12 @@
             <translation>服务器拒绝打开邮箱。请检查文件夹访问权限。</translation>
         </message>
         <message>
-            <source>The server rejected the request or returned an invalid mail response.</source>
-            <translation>服务器拒绝了请求，或返回的邮件响应格式无效。</translation>
+            <source>The server rejected the header request.</source>
+            <translation>服务器拒绝了读取邮件头的请求。</translation>
+        </message>
+        <message>
+            <source>The server returned an invalid mail response.</source>
+            <translation>服务器返回的邮件响应格式无效。</translation>
         </message>
         <message>
             <source>Checking outgoing mail</source>

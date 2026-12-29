@@ -691,8 +691,12 @@
             <translation>The server refused to open the mailbox. Check folder access.</translation>
         </message>
         <message>
-            <source>The server rejected the request or returned an invalid mail response.</source>
-            <translation>The server rejected the request or returned an invalid mail response.</translation>
+            <source>The server rejected the header request.</source>
+            <translation>The server rejected the header request.</translation>
+        </message>
+        <message>
+            <source>The server returned an invalid mail response.</source>
+            <translation>The server returned an invalid mail response.</translation>
         </message>
         <message>
             <source>Checking outgoing mail</source>

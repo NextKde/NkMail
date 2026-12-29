@@ -207,7 +207,7 @@ class Server:
                 validity = b"43" if self.scenario == "reuse-stale" and sum(" EXAMINE " in c for c in self.commands) > 1 else b"42"
                 self.write(b"* " + count + b" EXISTS\r\n* 0 RECENT\r\n* OK [UIDVALIDITY " + validity + b"] identity\r\n* OK [UIDNEXT " + next_uid + b"] next\r\n" + tag + b" OK [READ-ONLY] examined\r\n")
             elif upper.startswith(b"UID SEARCH "):
-                assert upper == (b"UID SEARCH 4:6" if self.scenario.startswith("page-batch") else b"UID SEARCH 2:2"), upper
+                assert upper == (b"UID SEARCH 4:6" if self.scenario.startswith("page-batch") else b"UID SEARCH 2"), upper
                 self.write((b"* SEARCH 109 205 900\r\n" if self.scenario.startswith("page-batch") else b"* SEARCH 102\r\n") + tag + b" OK search done\r\n")
             elif upper.startswith(b"UID FETCH "):
                 if self.scenario == "reject-headers":
@@ -222,15 +222,23 @@ class Server:
                 section = b"BODY[HEADER]" if header else b"BODY[]"
                 if self.scenario.startswith("page-batch"):
                     requested = upper.split(b" ", 3)[2].split(b",")
-                    assert header and set(requested) <= {b"109:109", b"205:205", b"900:900"}, upper
+                    assert header and set(requested) <= {b"109", b"205", b"900"}, upper
+                    if self.scenario == "page-batch-unsolicited":
+                        self.write(b"* OK keepalive\r\n* 6 EXISTS\r\n")
                     # Response order differs from the requested/newest-first order.
                     for seq, uid in ((5, 205), (6, 900), (4, 109)):
-                        if f"{uid}:{uid}".encode() not in requested: continue
+                        if str(uid).encode() not in requested: continue
                         if self.scenario == "page-batch-vanished" and uid == 205: continue
                         data, flags = body, b"(\\Flagged)"
                         if self.scenario == "page-batch-malformed" and uid == 205:
                             data = b"From: <>\r\nSubject: private message\r\n\r\n"
                             flags = b"(\\Seen \\Flagged)"
+                        elif self.scenario == "page-batch-lf-eol" and uid == 205:
+                            data = body.replace(b"\r\n", b"\n")
+                        elif self.scenario == "page-batch-lf-eol" and uid == 900:
+                            data = body.replace(b"\r\n", b"\r\r\n", 1)
+                        if self.scenario == "page-batch-unsolicited" and uid == 900:
+                            self.write(b"* 7 EXISTS\r\n")
                         self.write(b"* " + str(seq).encode() + b" FETCH (FLAGS " + flags + b" " + section + b" {" + str(len(data)).encode() + b"}\r\n" + data + b" UID " + str(uid).encode() + b")\r\n")
                     self.write(tag + b" OK fetched\r\n")
                 elif self.scenario == "oversize":
@@ -427,10 +435,11 @@ def main():
             assert any("BODY.PEEK[HEADER]" in cmd for cmd in server.commands), server.commands
             assert not any("STORE" in cmd or "SELECT " in cmd or "DELETE" in cmd for cmd in server.commands)
             passed += 1
-            for scenario in ("page-batch", "page-batch-vanished"):
+            for scenario in ("page-batch", "page-batch-vanished", "page-batch-lf-eol", "page-batch-unsolicited"):
                 batch, server = invoke("imap", good, ca, "page-batch", starttls, scenario)
                 assert batch["ok"], batch
                 assert [item["uid"] for item in batch["messages"]] == (["900", "109"] if scenario.endswith("vanished") else ["900", "205", "109"]), batch
+                assert all(item["subject"] == "中文测试" for item in batch["messages"]), batch
                 assert batch["hasMore"] and batch["nextOffset"] == 3, batch
                 fetches = [cmd for cmd in server.commands if "UID FETCH " in cmd]
                 assert len(fetches) == 1 and "BODY.PEEK[HEADER]" in fetches[0], fetches
@@ -512,7 +521,7 @@ def main():
             passed += 1
             result, server = invoke("imap", good, ca, "page", starttls, "reject-headers")
             assert not result["ok"] and "Reading message headers" in result["error"], result
-            assert "invalid mail response" in result["error"] and "confidential" not in result["error"], result
+            assert "rejected the header request" in result["error"] and "confidential" not in result["error"], result
             passed += 1
             for op in ("folders", "page"):
                 result, server = invoke("imap", good, ca, op, starttls, "reject-login")

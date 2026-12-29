@@ -224,8 +224,10 @@ QString failureReason(const std::exception &error)
         return QCoreApplication::translate("MailErrors", "The connection was interrupted. Check the network and TLS mode.");
     if (message.startsWith("select or examine"))
         return QCoreApplication::translate("MailErrors", "The server refused to open the mailbox. Check folder access.");
-    if (message.startsWith("fetching message") || message.contains("parsing failure"))
-        return QCoreApplication::translate("MailErrors", "The server rejected the request or returned an invalid mail response.");
+    if (message.startsWith("fetching message"))
+        return QCoreApplication::translate("MailErrors", "The server rejected the header request.");
+    if (message.contains("parsing failure") || message.contains("parser failure"))
+        return QCoreApplication::translate("MailErrors", "The server returned an invalid mail response.");
     return {};
 }
 
