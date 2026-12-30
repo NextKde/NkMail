@@ -58,7 +58,7 @@ jobs:
           set -eu
           sudo apt-get install -y --no-install-recommends kwin-dev kwin-wayland breeze libkdecorations3-dev \
             extra-cmake-modules libdrm-dev libwayland-dev libxkbcommon-dev libepoxy-dev libqt6opengl6-dev qt6-base-private-dev \
-            cmake ninja-build g++ libgl1-mesa-dri dbus-x11 qdbus-qt6 xvfb xauth kde-spectacle libkf6service-bin python3-pil flatpak fonts-noto-cjk
+            cmake ninja-build g++ libgl1-mesa-dri dbus-x11 qdbus-qt6 xvfb xauth kde-spectacle libkf6service-bin python3-pil flatpak libflatpak0 fonts-noto-cjk
           # Let KService discover Spectacle through the distribution's Plasma menu.
           mkdir -p tmp/menu
           (cd tmp/menu && apt-get download plasma-workspace && \
