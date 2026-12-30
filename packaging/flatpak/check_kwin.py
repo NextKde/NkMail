@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import time
 
+from PIL import Image
+
 APP = "org.nextkde.NkMail"
 out = Path("tmp/controls").resolve()
 out.mkdir(parents=True)
@@ -20,15 +22,45 @@ shutil.copy2(Path("tmp/bridge/kos_bridge.so"), plugins)
 sock = f"wayland-controls-{os.getpid()}"
 qdbus = shutil.which("qdbus6") or shutil.which("qdbus-qt6") or "/usr/lib/qt6/bin/qdbus"
 env = dict(os.environ, XDG_CONFIG_HOME=str(config), QT_PLUGIN_PATH=str(out / "plugins"),
-           LIBGL_ALWAYS_SOFTWARE="1", QT_LOGGING_RULES="kwin_core.debug=true")
+           LIBGL_ALWAYS_SOFTWARE="1", KWIN_COMPOSE="O2", XDG_MENU_PREFIX="plasma-",
+           XDG_CONFIG_DIRS=str(Path("tmp/menu/etc/xdg").resolve()) + ":/etc/xdg",
+           XDG_CURRENT_DESKTOP="KDE", QT_LOGGING_RULES="kwin_core.debug=true;KWIN_UTILS.debug=true")
+
+
+def check_pixels(capture, painted):
+    with Image.open(capture) as image:
+        screen = image.convert("RGB")
+    if sum(screen.convert("L").histogram()[20:]) < 60000:
+        raise RuntimeError("No visible app content in the composited screen")
+    # The pinned bridge reports windows in bottom-to-top stackingOrder().
+    # Its 'active' flag means cooperativeControls, not keyboard focus.
+    if not painted or not all(w.get("active") and not w.get("minimized") for w in painted):
+        raise RuntimeError("A cooperative window is missing its control slot")
+    top = painted[-1]
+    # Reference colors from the pinned bridge's renderCooperativeLight().
+    palette = ((255, 95, 87), (254, 188, 46), (40, 200, 64))
+    dots = [rect for rect in top["buttons"] if min(rect[2:]) > 0]
+    if not dots:
+        raise RuntimeError("Missing active control geometry")
+    for x, y, width, height in dots:
+        area = screen.crop((round(x), round(y), round(x + width), round(y + height)))
+        colors = area.getdata()
+        if not any(sum(max(abs(c - v) for c, v in zip(pixel, color)) < 22
+                       for pixel in colors) > width * height * .12 for color in palette):
+            raise RuntimeError(f"No visible control at {x},{y}")
+    print("Verified compositor pixels of all active control slots", len(dots))
 
 
 def check_window(scenario):
     args = ["flatpak", "run", "--unshare=network", "--env=QT_QPA_PLATFORM=wayland",
             "--env=LIBGL_ALWAYS_SOFTWARE=1", "--env=NKMAIL_REVIEW_REQUIRE_COMPOSITOR_CONTROLS=1",
-            APP, "--demo", "--language", "zh_CN", "--review-scenario", scenario,
-            "--screenshot", f"/var/data/{scenario}-wayland.png"]
-    proc = subprocess.Popen(args, env=dict(os.environ, WAYLAND_DISPLAY=sock))
+            APP, "--demo", "--language", "zh_CN", "--review-scenario", scenario]
+    client_env = dict(os.environ, WAYLAND_DISPLAY=sock)
+    # First require the application's own proof that the client controls
+    # disappeared. Then use a normal long-lived demo window for Spectacle.
+    subprocess.run(args + ["--screenshot", f"/var/data/{scenario}-wayland.png"],
+                   env=client_env, check=True, timeout=45)
+    proc = subprocess.Popen(args, env=client_env)
     try:
         end = time.monotonic() + 50
         while time.monotonic() < end:
@@ -42,22 +74,38 @@ def check_window(scenario):
                            and not w.get("background") and not w.get("sampling")]
                 if len(painted) >= (2 if scenario == "compose" else 1):
                     print("Confirmed KWin cooperative rendering", scenario, [w["localRect"] for w in painted])
-                    time.sleep(.3)
-                    subprocess.run(["import", "-window", "root", str(out / f"{scenario}-kwin.png")],
-                                   check=True, timeout=10)
+                    time.sleep(1.5)
+                    stable = subprocess.check_output([qdbus, "org.kde.KWin", "/Effects",
+                                                      "org.kde.kwin.Effects.debug", "kos_bridge",
+                                                      "window-controls"], timeout=5)
+                    painted = [w for w in json.loads(stable)["windows"] if w.get("painted")
+                               and w.get("cooperative") and not w.get("background") and not w.get("sampling")]
+                    if len(painted) != (2 if scenario == "compose" else 1) or not all(
+                            w.get("active") and not w.get("minimized") for w in painted):
+                        print("Waiting for stable window geometry", [w.get("localRect") for w in painted], flush=True)
+                        continue
+                    capture = out / f"{scenario}-kwin.png"
+                    capture_env = dict(os.environ, WAYLAND_DISPLAY=sock, XDG_SESSION_TYPE="wayland",
+                                       XDG_CURRENT_DESKTOP="KDE", QT_QPA_PLATFORM="wayland")
+                    subprocess.run(["spectacle", "-b", "-n", "-f", "-o", str(capture)],
+                                   env=capture_env, check=True, timeout=20)
+                    if not capture.is_file() or capture.stat().st_size < 9000:
+                        raise RuntimeError("Missing composited screen")
+                    check_pixels(capture, painted)
                     break
             time.sleep(.15)
         else:
             raise RuntimeError("No painted cooperative controls reported by KWin")
-        if proc.wait(timeout=30) != 0:
-            raise RuntimeError("The application did not confirm control ownership and fallback suppression")
+        if proc.poll() is not None:
+            raise RuntimeError("Application exited during the normal demo window check")
     finally:
         if proc.poll() is None:
             subprocess.run(["flatpak", "kill", APP], check=False, timeout=15)
             proc.wait(timeout=20)
 
 
-kwin = subprocess.Popen(["kwin_wayland", "--x11-display", os.environ["DISPLAY"], "--socket", sock,
+subprocess.run(["kbuildsycoca6", "--noincremental"], env=env, check=True, timeout=30)
+kwin = subprocess.Popen(["kwin_wayland", "--virtual", "--socket", sock,
                          "--width", "1520", "--height", "1040", "--no-lockscreen",
                          "--no-global-shortcuts", "--no-kactivities"], env=env)
 try:
