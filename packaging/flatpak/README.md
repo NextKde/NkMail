@@ -1,11 +1,11 @@
 # NkMail Flatpak
 
-NkMail uses `org.kde.Platform/x86_64/6.11`, the same shared Qt runtime as
+NkMail uses `org.kde.Platform/<arch>/6.11`, the same shared Qt runtime as
 [NextKde/kos-apps](https://github.com/NextKde/kos-apps). The matching
 `org.kde.Sdk` and `io.qt.qtwebengine.BaseApp//6.11` are build dependencies.
 WebEngine is absent from the shared platform; the BaseApp supplies it under
 `/app`. Basic Qt libraries are not copied from the host. App translations stay
-in the bundle. Currently only x86_64 is built and advertised.
+in the bundle. CI builds separate x86_64 and aarch64 candidates on native runners.
 
 The app ID is `org.nextkde.NkMail`, branch `stable`. Native installations retain
 their existing identity; their profiles are not automatically migrated into
@@ -18,7 +18,7 @@ Initialize the pinned submodule with `git submodule update --init --recursive`.
 From a clean committed checkout, run:
 
 ```sh
-python3 packaging/flatpak/build_bundle.py
+python3 packaging/flatpak/build_bundle.py --arch "$(flatpak --default-arch)"
 ```
 
 The producer replaces the local development source with the exact source SHA,
@@ -83,3 +83,10 @@ and compose captures with `NKMAIL_REVIEW_REQUIRE_COMPOSITOR_CONTROLS=1`, Wayland
 and network disabled. Capture must fail unless KWin acknowledged ownership and
 the application's fallback controls have zero opacity and are disabled. Inspect
 a compositor screenshot too: application-only screenshots omit compositor pixels.
+
+## Multi-architecture releases
+
+Keep each architecture’s output in a separate directory. For one release,
+check that app ID, version and revision match, then combine both entries in
+`bundles` before signing the final manifest or submitting it to the catalog.
+A single runner produces only its own architecture’s manifest.
