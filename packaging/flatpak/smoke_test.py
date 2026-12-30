@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import time
@@ -23,6 +24,13 @@ run('flatpak', '--user', 'install', '--noninteractive', '--bundle', str(bundle))
 try:
     actual = subprocess.check_output(['flatpak', 'info', '--user', '--show-commit', app], text=True).strip()
     assert actual == entry['commit']
+    location = Path(subprocess.check_output(['flatpak', 'info', '--user', '--show-location', app], text=True).strip())
+    assert (location / 'files/share/applications' / f'{app}.desktop').is_file()
+    with (location / 'files/bin/nkmail').open('rb') as binary:
+        header = binary.read(20)
+    assert header[:6] == b'\x7fELF\x02\x01'
+    assert struct.unpack_from('<H', header, 18)[0] == {'x86_64': 62, 'aarch64': 183}[arch]
+    print('Native ELF and desktop entry verified:', arch)
     for scenario in ('inbox', 'compose', 'account'):
         # No actual account, saved credential or external network is used.
         run('flatpak', 'run', '--unshare=network', '--env=QT_QPA_PLATFORM=xcb',

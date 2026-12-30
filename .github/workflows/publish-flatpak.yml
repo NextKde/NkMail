@@ -1,5 +1,7 @@
 name: Publish accepted Flatpak
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       run_id:
@@ -13,7 +15,10 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.repository == 'NextKde/NkMail' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       startsWith(github.event.head_commit.message, 'Publish NkMail Flatpak from run '))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -33,4 +38,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ inputs.run_id }}
-        run: python3 scripts/publish_flatpak.py --run-id "$RUN_ID"
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" = "push" ]]; then
+            subject="$(git log -1 --format=%s)"
+            RUN_ID="${subject#Publish NkMail Flatpak from run }"
+            test "$subject" = "Publish NkMail Flatpak from run $RUN_ID"
+            [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          fi
+          python3 scripts/publish_flatpak.py --run-id "$RUN_ID"
