@@ -22,7 +22,8 @@ shutil.copy2(Path("tmp/bridge/kos_bridge.so"), plugins)
 sock = f"wayland-controls-{os.getpid()}"
 qdbus = shutil.which("qdbus6") or shutil.which("qdbus-qt6") or "/usr/lib/qt6/bin/qdbus"
 env = dict(os.environ, XDG_CONFIG_HOME=str(config), QT_PLUGIN_PATH=str(out / "plugins"),
-           LIBGL_ALWAYS_SOFTWARE="1", KWIN_COMPOSE="O2", XDG_MENU_PREFIX="plasma-", XDG_CONFIG_DIRS=str(Path("tmp/menu/etc/xdg").resolve()) + ":/etc/xdg",
+           LIBGL_ALWAYS_SOFTWARE="1", KWIN_COMPOSE="O2", XDG_MENU_PREFIX="plasma-",
+           XDG_CONFIG_DIRS=str(Path("tmp/menu/etc/xdg").resolve()) + ":/etc/xdg",
            XDG_CURRENT_DESKTOP="KDE", QT_LOGGING_RULES="kwin_core.debug=true;KWIN_UTILS.debug=true")
 
 
@@ -31,12 +32,14 @@ def check_pixels(capture, painted):
         screen = image.convert("RGB")
     if sum(screen.convert("L").histogram()[20:]) < 60000:
         raise RuntimeError("No visible app content in the composited screen")
-    active = [w for w in painted if w.get("active")]
-    if len(active) != 1:
-        raise RuntimeError("The active window and its control slot are required")
+    # The pinned bridge reports windows in bottom-to-top stackingOrder().
+    # Its 'active' flag means cooperativeControls, not keyboard focus.
+    if not painted or not all(w.get("active") and not w.get("minimized") for w in painted):
+        raise RuntimeError("A cooperative window is missing its control slot")
+    top = painted[-1]
     # Reference colors from the pinned bridge's renderCooperativeLight().
     palette = ((255, 95, 87), (254, 188, 46), (40, 200, 64))
-    dots = [rect for rect in active[0]["buttons"] if min(rect[2:]) > 0]
+    dots = [rect for rect in top["buttons"] if min(rect[2:]) > 0]
     if not dots:
         raise RuntimeError("Missing active control geometry")
     for x, y, width, height in dots:
@@ -77,9 +80,9 @@ def check_window(scenario):
                                                       "window-controls"], timeout=5)
                     painted = [w for w in json.loads(stable)["windows"] if w.get("painted")
                                and w.get("cooperative") and not w.get("background") and not w.get("sampling")]
-                    if len(painted) < (2 if scenario == "compose" else 1) or sum(
-                            bool(w.get("active")) for w in painted) != 1:
-                        print("Waiting for stable window activation", [w.get("active") for w in painted], flush=True)
+                    if len(painted) != (2 if scenario == "compose" else 1) or not all(
+                            w.get("active") and not w.get("minimized") for w in painted):
+                        print("Waiting for stable window geometry", [w.get("localRect") for w in painted], flush=True)
                         continue
                     capture = out / f"{scenario}-kwin.png"
                     capture_env = dict(os.environ, WAYLAND_DISPLAY=sock, XDG_SESSION_TYPE="wayland",
