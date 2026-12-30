@@ -1,0 +1,101 @@
+name: Isolated installed Flatpak compositor validation
+on:
+  push:
+    branches: [review/mail-kwin-dual]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compositor:
+    name: Installed Flatpak on nested KWin
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    steps:
+      - name: Prepare a software render device on the disposable hosted VM
+        if: runner.environment == 'github-hosted'
+        run: |
+          set -eu
+          uname -r
+          sudo apt-get -o Acquire::Retries=2 update
+          sudo apt-get install -y --no-install-recommends acl kmod
+          if ! modinfo vgem >/dev/null; then
+            sudo apt-get install -y --no-install-recommends "linux-modules-extra-$(uname -r)"
+          fi
+          sudo modprobe vgem
+          sudo udevadm settle
+          for gpu in /sys/class/drm/card[0-9]*; do
+            name="$(basename "$gpu")"
+            [[ "$name" =~ ^card[0-9]+$ ]] || continue
+            path="$(readlink -f "$gpu")"
+            echo "$path"
+            case "$path" in
+              */vgem*/drm/card*) sudo setfacl -m "u:$(id -un):rw" "/dev/dri/$name" ;;
+            esac
+          done
+          ls -l /dev/dri/
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 1277ccfdcd845555a8b31dc8020eea9dc53eed5b
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: NextKde/NextKde
+          ref: d7b34a8e8b37a9fb7605333f10d02f7b16e70743
+          path: tmp/core
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          run-id: 52654416718
+          github-token: ${{ github.token }}
+          pattern: nkmail-flatpak-*
+          path: tmp/packages
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: tmp/harness
+          persist-credentials: false
+      - name: Build the pinned bridge for the disposable compositor
+        run: |
+          set -eu
+          sudo apt-get install -y --no-install-recommends kwin-dev kwin-wayland breeze libkdecorations3-dev \
+            extra-cmake-modules libdrm-dev libwayland-dev libxkbcommon-dev libepoxy-dev libqt6opengl6-dev qt6-base-private-dev \
+            cmake ninja-build g++ libgl1-mesa-dri dbus-x11 qdbus-qt6 xvfb xauth kde-spectacle libkf6service-bin python3-pil flatpak fonts-noto-cjk
+          # Let KService discover Spectacle through the distribution's Plasma menu.
+          mkdir -p tmp/menu
+          (cd tmp/menu && apt-get download plasma-workspace && \
+            dpkg-deb --fsys-tarfile plasma-workspace_*.deb | tar -xf - ./etc/xdg/menus/plasma-applications.menu)
+          grep -F 'org.kde.KWin.ScreenShot2' /usr/share/applications/*[sS]pectacle*.desktop
+          cmake -S tmp/core/kwin/kos-bridge -B tmp/bridge -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build tmp/bridge --target kos_bridge --parallel 2
+      - name: Verify the combined release locally without publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          PYTHONPATH=scripts python3 - <<'PY'
+          from pathlib import Path
+          from publish_flatpak import assemble, run
+          assemble(Path("tmp/packages"), Path("tmp/combined"), run("git", "rev-parse", "HEAD"))
+          PY
+          (cd tmp/combined && sha256sum -c SHA256SUMS)
+      - name: Verify the installed native window with the real compositor
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-$RUNNER_TEMP/runtime}"
+          install -d -m700 "$XDG_RUNTIME_DIR"
+          app=org.nextkde.NkMail
+          flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak --user install --noninteractive --assumeyes flathub org.kde.Platform//6.11
+          flatpak --user install --noninteractive --assumeyes --no-deps --bundle tmp/combined/"$app"-*-x86_64.flatpak
+          test "$(flatpak --user info --show-commit "$app")" = "$(jq -er '.bundles.x86_64.commit' tmp/combined/flatpak-release.json)"
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1600x1100x24' /usr/bin/python3 tmp/harness/packaging/flatpak/check_kwin.py
+          flatpak --user uninstall --assumeyes --noninteractive "$app"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: nkmail-kwin-acceptance
+          path: |
+            tmp/controls/*-kwin.png
+            tmp/combined/*.png
+            tmp/combined/*.json
+            tmp/combined/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 3
