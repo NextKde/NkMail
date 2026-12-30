@@ -783,11 +783,21 @@ TestCase {
             property var buttons
             property bool enabled
             property bool active: false
+            property bool supported: true
+            property bool hoverGlyphs: false
         }
     }
     function test_window_controls_geometry_and_takeover() {
         const controls = findChild(findChild(app, "windowChrome"), "windowControls")
-        const client = findChild(controls, "clientWindowControls")
+        function verifyClient(visible) {
+            compare(controls.externalDrawing, !visible)
+            for (const action of ["fullscreen", "minimize", "close"]) {
+                const button = findChild(controls, "window" + action + "Button")
+                verify(button !== null)
+                compare(button.opacity, visible ? 1 : 0)
+                compare(button.enabled, visible)
+            }
+        }
         const original = controls.platformComponent
         controls.platformComponent = platformControlsMock
         try {
@@ -803,20 +813,21 @@ TestCase {
                 compare(point.x - app.width, -84.5 + 28 * i)
                 compare(point.y, 16.5)
             }
-            compare(client.opacity, 1)
-            verify(client.enabled)
+            verifyClient(true)
+            compare(controls.platformSlot.target, controls)
+            compare(controls.platformSlot.buttons.length, 3)
+            compare(controls.hoverGlyphs, false)
+            controls.platformSlot.hoverGlyphs = true
+            compare(controls.hoverGlyphs, true)
             controls.platformSlot.active = true
-            compare(client.opacity, 0)
-            verify(!client.enabled)
+            verifyClient(false)
             compare(controls.opacity, 1)
             compare(controls.width, 78)
             controls.platformSlot.active = false
-            compare(client.opacity, 1)
-            verify(client.enabled)
+            verifyClient(true)
             controls.platformComponent = null
             compare(controls.platformSlot, null)
-            compare(client.opacity, 1)
-            verify(client.enabled)
+            verifyClient(true)
         } finally {
             controls.platformComponent = original
         }

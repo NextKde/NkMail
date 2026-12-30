@@ -12,7 +12,7 @@ Item {
     readonly property real controlsReservedWidth: controls.width + 29
     readonly property real controlsCenterY: controls.y + controls.height / 2
     // Visible circle edge, excluding the larger click target.
-    readonly property real controlsLeft: controls.x + (controls.buttonWidth - controls.circleSize) / 2
+    readonly property real controlsLeft: controls.x + (controls.buttonLayout.length ? controls.buttonLayout[0].x : 0)
 
     MouseArea {
         id: moveArea
@@ -41,15 +41,11 @@ Item {
         }
     }
 
-    MailWindowControls {
+    KosWindowControlsHost {
         id: controls
         objectName: "windowControls"
         targetWindow: chrome.targetWindow
-        maximizeMode: true
-        circleSize: 14
-        buttonWidth: 22
-        buttonHeight: 22
-        spacing: 6
+        actions: ["maximize", "minimize", "close"]
         anchors.right: parent.right
         anchors.rightMargin: 10.5
         y: (parent.height - height) / 2

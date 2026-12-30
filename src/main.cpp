@@ -12,6 +12,7 @@
 #include <QFile>
 #include <QGuiApplication>
 #include <QImage>
+#include <QJSValue>
 #include <QLockFile>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -236,10 +237,33 @@ int main(int argc, char **argv) {
                 const auto error = QCoreApplication::translate("MailDiagnostics", "Window-control protocol module did not load.").toUtf8();
                 std::fprintf(stderr, "%s\n", error.constData()); app.exit(3); return;
             }
-            auto *clientControls = controls ? controls->findChild<QObject *>(QStringLiteral("clientWindowControls")) : nullptr;
-            if (requireCompositor && (!controls->property("compositorActive").toBool()
-                    || !clientControls || clientControls->property("opacity").toDouble() != 0.0
-                    || clientControls->property("enabled").toBool())) {
+            // Review only. Check that all three published circles have yielded
+            // client drawing and input, without inferring actions from object names.
+            const auto clientYielded = [controls] {
+                if (!controls || !controls->property("compositorActive").toBool()
+                        || !controls->property("externalDrawing").toBool())
+                    return false;
+                const auto layout = controls->property("buttonLayout");
+                const auto buttons = layout.canConvert<QJSValue>() ? layout.value<QJSValue>().toVariant().toList()
+                                                                   : layout.toList();
+                if (buttons.size() != 3)
+                    return false;
+                for (const auto &button : buttons) {
+                    const auto rect = button.toMap();
+                    const QRectF bounds(rect.value("x").toReal(), rect.value("y").toReal(),
+                                        rect.value("width").toReal(), rect.value("height").toReal());
+                    if (!bounds.isValid())
+                        return false;
+                    const auto center = bounds.center();
+                    for (auto *item : controls->childItems()) {
+                        if (item->isVisible() && item->contains(item->mapFromItem(controls, center))
+                                && (item->opacity() != 0.0 || item->isEnabled()))
+                            return false;
+                    }
+                }
+                return true;
+            };
+            if (requireCompositor && !clientYielded()) {
                 const auto error = QCoreApplication::translate("MailDiagnostics", "Compositor window-control takeover was not confirmed.").toUtf8();
                 std::fprintf(stderr, "%s\n", error.constData()); app.exit(3); return;
             }
