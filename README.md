@@ -157,7 +157,7 @@ one shared mutable controller across multiple implementation files.
 
 Mailio 0.26.1 source commit: `f358b1f85f9a021f0bd814e285eb8ae102fc8f79`.
 Kos.Ui is pinned by the existing gitlink and `third_party/kos-ui.lock.json` to
-`5c67fb1c7d08612cad75c888354a3ef785335a0c`. The current lock is commit-only; it does not
+`6650680b0731a1322dfbd8dbff195772566f148e`. The current lock is commit-only; it does not
 claim a release tag. This revision includes the unified icon font and is included in canonical upstream main.
 System dependencies above must still be installed.
 
@@ -300,17 +300,14 @@ GPL-3.0-or-later for NkMail. See LICENSE and NOTICE.md. Third-party components r
 
 ### Cooperative window controls
 
-`MailWindowControls.qml` adapts the pinned Kos.Ui controls to the optional installed
-`Kos.SurfaceShape.WindowControlSlot` platform module. It sends the actual delegate
-circle rectangles, preserves layout, and hides/disables client controls only while
-the adapter reports compositor takeover. Missing modules/protocol support retain
-client drawing; no Wayland dependency is added to Kos.Ui. The compatibility mapping
-uses the pinned component's action object names and is covered by UI regression tests.
-Calendar geometry is used: 14px circles in 22px button cells, 6px spacing, with the
-row 10.5px from the right and 12.5px from the top (4px below Calendar), centred in a 47px header. Native takeover requires the v2
-NextKde window-controls protocol and enabled KOS window appearance. The older pinned
-fallback keeps its existing hover-glyph preference; global fallback glyph preference
-integration awaits a tested canonical UI release exposing that property.
+The inbox and composer each use the pinned `KosWindowControlsHost` with one
+optional `Kos.SurfaceShape.WindowControlSlot` per window. The host publishes
+the shared control's actual button layout, including 14 px circles in 22 px
+cells with 6 px gaps. The row remains 10.5 px from the right, centered in the
+47 px header. The compositor can choose the hover glyphs. Client painting
+and input stop only during acknowledged takeover and resume on service loss.
+The sidebar detects the Wayland blur protocol directly without a KWin D-Bus
+permission. Unsupported sessions and reduced transparency keep a solid fill.
 
 ### Remote image preferences
 

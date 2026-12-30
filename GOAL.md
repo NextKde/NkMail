@@ -1,5 +1,9 @@
 # NkMail local delivery goal
 
+## Shared controls and sidebar · 2026-12-30
+
+Kos.Ui `6650680b0731a1322dfbd8dbff195772566f148e` supplies the same host to inbox and composer. The sidebar uses the Wayland protocol when available, with no new sandbox access. Validate the default submodule, UI tests, both Flatpak architectures and the existing release gate before publishing 0.1.4. The nested compositor exercises the protocol with a test bridge. Native KOS takeover on hardware remains a separate check.
+
 ## Shared sidebar preview · 2026-12-29
 
 - Local work on `preview/nkmail-shared-sidebar`, based on NkMail `c86a35a4d3b4939c07be1d29e5b59f5096f68a34`. The dependency-only commit `ce117cb` moves the clean gitlink and lock from `5c67fb1` to the merged nextkdeAppDemo `c424bcdce73f91fb93564dd30458f2e75f5ca000`. The upstream dependency gate and all 36 guard tests passed.
