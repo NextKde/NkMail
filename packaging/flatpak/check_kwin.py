@@ -29,6 +29,8 @@ env = dict(os.environ, XDG_CONFIG_HOME=str(config), QT_PLUGIN_PATH=str(out / "pl
 def check_pixels(capture, painted):
     with Image.open(capture) as image:
         screen = image.convert("RGB")
+    if sum(screen.convert("L").histogram()[20:]) < 60000:
+        raise RuntimeError("No visible app content in the composited screen")
     active = [w for w in painted if w.get("active")]
     if len(active) != 1:
         raise RuntimeError("The active window and its control slot are required")
@@ -49,9 +51,13 @@ def check_pixels(capture, painted):
 def check_window(scenario):
     args = ["flatpak", "run", "--unshare=network", "--env=QT_QPA_PLATFORM=wayland",
             "--env=LIBGL_ALWAYS_SOFTWARE=1", "--env=NKMAIL_REVIEW_REQUIRE_COMPOSITOR_CONTROLS=1",
-            APP, "--demo", "--language", "zh_CN", "--review-scenario", scenario,
-            "--screenshot", f"/var/data/{scenario}-wayland.png"]
-    proc = subprocess.Popen(args, env=dict(os.environ, WAYLAND_DISPLAY=sock))
+            APP, "--demo", "--language", "zh_CN", "--review-scenario", scenario]
+    client_env = dict(os.environ, WAYLAND_DISPLAY=sock)
+    # First require the application's own proof that the client controls
+    # disappeared. Then use a normal long-lived demo window for Spectacle.
+    subprocess.run(args + ["--screenshot", f"/var/data/{scenario}-wayland.png"],
+                   env=client_env, check=True, timeout=45)
+    proc = subprocess.Popen(args, env=client_env)
     try:
         end = time.monotonic() + 50
         while time.monotonic() < end:
@@ -65,12 +71,16 @@ def check_window(scenario):
                            and not w.get("background") and not w.get("sampling")]
                 if len(painted) >= (2 if scenario == "compose" else 1):
                     print("Confirmed KWin cooperative rendering", scenario, [w["localRect"] for w in painted])
-                    time.sleep(.65)
+                    time.sleep(1.5)
                     stable = subprocess.check_output([qdbus, "org.kde.KWin", "/Effects",
                                                       "org.kde.kwin.Effects.debug", "kos_bridge",
                                                       "window-controls"], timeout=5)
                     painted = [w for w in json.loads(stable)["windows"] if w.get("painted")
                                and w.get("cooperative") and not w.get("background") and not w.get("sampling")]
+                    if len(painted) < (2 if scenario == "compose" else 1) or sum(
+                            bool(w.get("active")) for w in painted) != 1:
+                        print("Waiting for stable window activation", [w.get("active") for w in painted], flush=True)
+                        continue
                     capture = out / f"{scenario}-kwin.png"
                     capture_env = dict(os.environ, WAYLAND_DISPLAY=sock, XDG_SESSION_TYPE="wayland",
                                        XDG_CURRENT_DESKTOP="KDE", QT_QPA_PLATFORM="wayland")
@@ -83,8 +93,8 @@ def check_window(scenario):
             time.sleep(.15)
         else:
             raise RuntimeError("No painted cooperative controls reported by KWin")
-        if proc.wait(timeout=30) != 0:
-            raise RuntimeError("The application did not confirm control ownership and fallback suppression")
+        if proc.poll() is not None:
+            raise RuntimeError("Application exited during the normal demo window check")
     finally:
         if proc.poll() is None:
             subprocess.run(["flatpak", "kill", APP], check=False, timeout=15)
